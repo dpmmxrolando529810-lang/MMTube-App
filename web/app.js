@@ -132,8 +132,8 @@
   function detectPlatform(raw) {
     const u = (raw || '').trim().toLowerCase();
     if (!u.startsWith('http://') && !u.startsWith('https://')) return null;
-    if (u.includes('youtube.com') || u.includes('[invalid URL]')) return 'YouTube';
-    if (u.includes('facebook.com') || u.includes('[invalid URL]') || u.includes('fb.com')) return 'Facebook';
+    if (u.includes('youtube.com') || u.includes('youtu.be')) return 'YouTube';
+    if (u.includes('facebook.com') || u.includes('fb.watch') || u.includes('fb.com')) return 'Facebook';
     if (u.includes('tiktok.com')) return 'TikTok (No WM)';
     return null;
   }
@@ -166,7 +166,7 @@
       historyList.innerHTML = '<small style="color:var(--muted);">No downloads yet.</small>';
       return;
     }
-    historyList.innerHTML = [invalid URL](item => `
+    historyList.innerHTML = items.map(item => `
       <div class="history-item">
         <strong>${item.platform} • ${item.modeLabel} (${item.time})</strong>
         <a href="${item.url}" target="_blank" rel="noopener">${item.url}</a>
@@ -232,16 +232,16 @@
         })
       });
       const data = await resp.json();
-      if (resp.ok && [invalid URL]_url) {
+      if (resp.ok && data.download_url) {
         addHistory(currentUrl, currentPlatform, `${modeLabel} [${data.codec || deviceProfile.codec}]`);
         showStatus(`✅ အဆင်သင့်ဖြစ်ပါပြီ (${data.size_mb ? data.size_mb + ' MB' : 'Direct'}) — ဒေါင်းလုဒ်စတင်နေပါသည်...`);
-        window.location.href = [invalid URL]_url;
+        window.location.href = data.download_url;
       } else {
         showStatus(`⚠️ Server Error: ${data.message || 'Download မအောင်မြင်ပါ'}`);
       }
     } catch (err) {
       if (botUser) {
-        [invalid URL](`[invalid URL]`, '_blank');
+        window.open(`https://t.me/${botUser}`, '_blank');
       }
       showStatus(`⚠️ API ချိတ်ဆက်မရပါ: ${err.message}`);
     } finally {
