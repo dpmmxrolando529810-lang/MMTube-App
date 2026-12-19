@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="my">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b1120">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="MMTube">
+  <title>MMTube Max — Video & Audio Downloader</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/svg+xml" href="./icon.svg">
+  <link rel="apple-touch-icon" href="./icon.svg">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <main class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <img src="./icon.svg" alt="MMTube Logo">
+        <div>
+          <h1>MMTube Max</h1>
+          <span>YouTube • Facebook • TikTok (No WM)</span>
+        </div>
+      </div>
+      <div class="chip-row">
+        <span class="badge" id="platformBadge">Ready</span>
+        <button class="btn btn-secondary hidden" id="installBtn" type="button">Install App</button>
+      </div>
+    </header>
+
+    <section class="card">
+      <h2>Link ထည့်ပြီး Max Quality ဒေါင်းယူပါ</h2>
+      <div class="input-group">
+        <input id="urlInput" type="url" placeholder="https://youtube.com/... | facebook.com/... | tiktok.com/..." autocomplete="off">
+        <button class="btn btn-secondary" id="pasteBtn" type="button">Paste</button>
+      </div>
+
+      <div class="mode-grid" id="modeGrid">
+        <button class="mode-btn active" data-mode="video_max" type="button">
+          <strong>Max Video (4K/8K HDR)</strong>
+          <small>Best Video + Lossless Audio</small>
+        </button>
+        <button class="mode-btn" data-mode="audio_max" type="button">
+          <strong>Max Audio (Opus/M4A)</strong>
+          <small>Original Non-DRC Soundtrack</small>
+        </button>
+        <button class="mode-btn" data-mode="video_1080" type="button">
+          <strong>1080p 60fps Fast</strong>
+          <small>Balanced Size & Speed</small>
+        </button>
+        <button class="mode-btn" data-mode="tiktok_nowm" type="button">
+          <strong>TikTok No Watermark</strong>
+          <small>HD Clean Video + Original Audio</small>
+        </button>
+      </div>
+
+      <button class="btn btn-primary" id="downloadBtn" type="button">Download / Send to MMTube</button>
+      <div class="status-box" id="statusBox"></div>
+    </section>
+
+    <aside style="display:flex; flex-direction:column; gap:18px;">
+      <section class="card">
+        <h2>Backend Settings (MMTube API / Bot)</h2>
+        <input id="apiUrlInput" type="url" placeholder="Cloudflare Worker API URL (optional)">
+        <input id="botUserInput" type="text" placeholder="Telegram Bot Username (e.g. MMTubeBot)">
+        <button class="btn btn-secondary" id="saveSettingsBtn" type="button">Save Settings</button>
+      </section>
+
+      <section class="card">
+        <h2>Recent Downloads</h2>
+        <div class="history-list" id="historyList">
+          <small style="color:var(--muted);">No downloads yet.</small>
+        </div>
+      </section>
+    </aside>
+  </main>
+
+  <script src="./app.js" defer></script>
+</body>
+</html>
