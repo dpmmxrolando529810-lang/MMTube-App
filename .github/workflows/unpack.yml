@@ -1,0 +1,25 @@
+name: Unpack MMTube Monorepo
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unzip android and web folders
+        run: |
+          unzip -o MMTube-App-Monorepo.zip -d /tmp/unpack
+          cp -r /tmp/unpack/MMTube-App/android .
+          cp -r /tmp/unpack/MMTube-App/web .
+          cp /tmp/unpack/MMTube-App/README.md .
+          rm -f MMTube-App-Monorepo.zip
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Unpack MMTube Android App and Web PWA"
+          git push
