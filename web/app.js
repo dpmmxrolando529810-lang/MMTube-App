@@ -3,20 +3,23 @@
 
   const urlInput = document.getElementById('urlInput');
   const pasteBtn = document.getElementById('pasteBtn');
-  const downloadBtn = document.getElementById('downloadBtn');
+  const checkBtn = document.getElementById('checkBtn');
+  const choiceBox = document.getElementById('choiceBox');
+  const detectedTitle = document.getElementById('detectedTitle');
+  const pickVideoBtn = document.getElementById('pickVideoBtn');
+  const pickMusicBtn = document.getElementById('pickMusicBtn');
   const statusBox = document.getElementById('statusBox');
   const platformBadge = document.getElementById('platformBadge');
-  const modeGrid = document.getElementById('modeGrid');
   const apiUrlInput = document.getElementById('apiUrlInput');
   const botUserInput = document.getElementById('botUserInput');
   const saveSettingsBtn = document.getElementById('saveSettingsBtn');
   const historyList = document.getElementById('historyList');
   const installBtn = document.getElementById('installBtn');
 
-  let selectedMode = 'video_max';
+  let currentUrl = '';
+  let currentPlatform = '';
   let deferredInstallPrompt = null;
 
-  // Register Service Worker for Offline/Instant PWA Load
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
       navigator.serviceWorker.register('./sw.js').catch(() => {});
@@ -38,16 +41,73 @@
   });
 
   function detectPlatform(raw) {
-    const u = (raw || '').toLowerCase();
+    const u = (raw || '').trim().toLowerCase();
+    if (!u.startsWith('http://') && !u.startsWith('https://')) return null;
     if (u.includes('youtube.com') || u.includes('youtu.be')) return 'YouTube';
     if (u.includes('facebook.com') || u.includes('fb.watch') || u.includes('fb.com')) return 'Facebook';
-    if (u.includes('tiktok.com') || u.includes('vt.tiktok.com')) return 'TikTok';
-    return 'Ready';
+    if (u.includes('tiktok.com') || u.includes('vt.tiktok.com')) return 'TikTok (No WM)';
+    return null;
   }
 
   function showStatus(msg, type = '') {
     statusBox.textContent = msg;
     statusBox.className = 'status-box show ' + type;
+  }
+
+  function inspectLink() {
+    const raw = urlInput.value.trim();
+    const platform = detectPlatform(raw);
+    if (!platform) {
+      choiceBox.classList.add('hidden');
+      platformBadge.textContent = 'Invalid';
+      showStatus('YouTube, Facebook, သို့မဟုတ် TikTok Link အမှန်ထည့်ပေးပါ။', 'err');
+      return;
+    }
+    currentUrl = raw;
+    currentPlatform = platform;
+    platformBadge.textContent = platform;
+    detectedTitle.textContent = `✅ ${platform} Link တွေ့ရှိပါပြီ — ရွေးချယ်ပါ`;
+    choiceBox.classList.remove('hidden');
+    showStatus(`${platform} Link မှန်ကန်ပါတယ်။ Video သို့မဟုတ် Music ကို နှိပ်ရွေးပါ။`, 'ok');
+  }
+
+  async function triggerDownload(choice) {
+    if (!currentUrl || !currentPlatform) return;
+    const mode = choice === 'video' ? 'video_max' : 'audio_max';
+    const label = choice === 'video' ? '🎬 Video (Max)' : '🎵 Music (Max)';
+    pushHistory(currentUrl, currentPlatform, label);
+
+    const apiUrl = (localStorage.getItem('mmtube_api_url') || '').trim();
+    const botUser = (localStorage.getItem('mmtube_bot_user') || '').trim();
+
+    if (apiUrl) {
+      showStatus(`${currentPlatform} ${label} ကို MMTube API မှ ဆွဲယူနေပါတယ်...`);
+      try {
+        const res = await fetch(apiUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url: currentUrl, mode, platform: currentPlatform })
+        });
+        const data = await res.json();
+        if (data.download_url) {
+          showStatus('အဆင်သင့်ဖြစ်ပါပြီ — Download စတင်နေပါတယ်!', 'ok');
+          window.location.href = data.download_url;
+          return;
+        }
+        showStatus(data.message || 'MMTube Cloud Worker ဆီ ပို့ပြီးပါပြီ!', 'ok');
+      } catch (err) {
+        showStatus('API ချိတ်ဆက်မှု မအောင်မြင်ပါ: ' + err.message, 'err');
+      }
+      return;
+    }
+
+    if (botUser) {
+      showStatus(`Telegram @${botUser} ဆီ ဖွင့်ပေးနေပါတယ်...`, 'ok');
+      window.open(`https://t.me/${encodeURIComponent(botUser)}`, '_blank', 'noopener');
+      return;
+    }
+
+    showStatus('Backend Settings ထဲမှာ Worker API URL (သို့) Telegram Bot Username ထည့်ပေးပါ။', 'err');
   }
 
   function loadSettings() {
@@ -88,87 +148,36 @@
     const btn = e.target.closest('[data-reuse]');
     if (!btn) return;
     urlInput.value = decodeURIComponent(btn.dataset.reuse);
-    platformBadge.textContent = detectPlatform(urlInput.value);
+    inspectLink();
   });
 
-  modeGrid.addEventListener('click', (e) => {
-    const btn = e.target.closest('.mode-btn');
-    if (!btn) return;
-    modeGrid.querySelectorAll('.mode-btn').forEach((b) => b.classList.remove('active'));
-    btn.classList.add('active');
-    selectedMode = btn.dataset.mode;
-  });
-
-  urlInput.addEventListener('input', () => {
-    platformBadge.textContent = detectPlatform(urlInput.value);
-  });
+  checkBtn.addEventListener('click', inspectLink);
+  pickVideoBtn.addEventListener('click', () => triggerDownload('video'));
+  pickMusicBtn.addEventListener('click', () => triggerDownload('music'));
 
   pasteBtn.addEventListener('click', async () => {
     try {
       const txt = await navigator.clipboard.readText();
       if (txt) {
         urlInput.value = txt.trim();
-        platformBadge.textContent = detectPlatform(urlInput.value);
+        inspectLink();
       }
     } catch {
-      showStatus('Clipboard permission required — paste manually.', 'err');
+      showStatus('Clipboard ခွင့်ပြုချက်မရပါ — Link ကို ကိုယ်တိုင် Paste ထည့်ပေးပါ။', 'err');
     }
   });
 
   saveSettingsBtn.addEventListener('click', () => {
     localStorage.setItem('mmtube_api_url', apiUrlInput.value.trim());
     localStorage.setItem('mmtube_bot_user', botUserInput.value.trim().replace(/^@/, ''));
-    showStatus('Settings saved locally.', 'ok');
+    showStatus('Settings သိမ်းပြီးပါပြီ။', 'ok');
   });
 
-  downloadBtn.addEventListener('click', async () => {
-    const url = urlInput.value.trim();
-    if (!url.startsWith('http')) {
-      showStatus('Please enter a valid YouTube, Facebook, or TikTok URL.', 'err');
-      return;
-    }
-    const platform = detectPlatform(url);
-    pushHistory(url, platform, selectedMode);
-
-    const apiUrl = (localStorage.getItem('mmtube_api_url') || '').trim();
-    const botUser = (localStorage.getItem('mmtube_bot_user') || '').trim();
-
-    if (apiUrl) {
-      showStatus(`Requesting ${platform} (${selectedMode}) from MMTube API...`);
-      try {
-        const res = await fetch(apiUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ url, mode: selectedMode, platform })
-        });
-        const data = await res.json();
-        if (data.download_url) {
-          showStatus('Ready! Starting direct download...', 'ok');
-          window.location.href = data.download_url;
-          return;
-        }
-        showStatus(data.message || 'Task queued on MMTube Cloud Worker!', 'ok');
-      } catch (err) {
-        showStatus('API request failed: ' + err.message, 'err');
-      }
-      return;
-    }
-
-    if (botUser) {
-      showStatus(`Opening Telegram @${botUser}...`, 'ok');
-      window.open(`https://t.me/${encodeURIComponent(botUser)}`, '_blank', 'noopener');
-      return;
-    }
-
-    showStatus('Backend Settings ထဲမှာ MMTube API URL (သို့) Telegram Bot Username ထည့်ပေးပါ။', 'err');
-  });
-
-  // Handle Share Target (?url=... or ?text=...)
   const params = new URLSearchParams(window.location.search);
   const shared = params.get('url') || params.get('text') || '';
   if (shared.startsWith('http')) {
     urlInput.value = shared;
-    platformBadge.textContent = detectPlatform(shared);
+    inspectLink();
   }
 
   loadSettings();
