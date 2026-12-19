@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="MMTube">
-  <title>MMTube Max — Video & Audio Downloader</title>
+  <title>MMTube Max — Video & Music Downloader</title>
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" type="image/svg+xml" href="./icon.svg">
   <link rel="apple-touch-icon" href="./icon.svg">
@@ -30,33 +30,31 @@
     </header>
 
     <section class="card">
-      <h2>Link ထည့်ပြီး Max Quality ဒေါင်းယူပါ</h2>
+      <h2>1. Link ထည့်ပြီး စစ်ဆေးပါ</h2>
       <div class="input-group">
-        <input id="urlInput" type="url" placeholder="https://youtube.com/... | facebook.com/... | tiktok.com/..." autocomplete="off">
+        <input id="urlInput" type="url" placeholder="YouTube / Facebook / TikTok Link ထည့်ပါ..." autocomplete="off">
         <button class="btn btn-secondary" id="pasteBtn" type="button">Paste</button>
       </div>
-
-      <div class="mode-grid" id="modeGrid">
-        <button class="mode-btn active" data-mode="video_max" type="button">
-          <strong>Max Video (4K/8K HDR)</strong>
-          <small>Best Video + Lossless Audio</small>
-        </button>
-        <button class="mode-btn" data-mode="audio_max" type="button">
-          <strong>Max Audio (Opus/M4A)</strong>
-          <small>Original Non-DRC Soundtrack</small>
-        </button>
-        <button class="mode-btn" data-mode="video_1080" type="button">
-          <strong>1080p 60fps Fast</strong>
-          <small>Balanced Size & Speed</small>
-        </button>
-        <button class="mode-btn" data-mode="tiktok_nowm" type="button">
-          <strong>TikTok No Watermark</strong>
-          <small>HD Clean Video + Original Audio</small>
-        </button>
-      </div>
-
-      <button class="btn btn-primary" id="downloadBtn" type="button">Download / Send to MMTube</button>
+      <button class="btn btn-primary" id="checkBtn" type="button">Check Link</button>
       <div class="status-box" id="statusBox"></div>
+
+      <!-- Platform စစ်ပြီးမှ ပေါ်လာမည့် Video / Music ရွေးချယ်မှု -->
+      <div id="choiceBox" class="hidden" style="display:flex; flex-direction:column; gap:12px; margin-top:6px;">
+        <div style="display:flex; align-items:center; justify-content:space-between;">
+          <strong id="detectedTitle" style="font-size:0.95rem; color:var(--accent);">Platform Detected</strong>
+          <small style="color:var(--muted);">100% Real Max Quality</small>
+        </div>
+        <div class="mode-grid">
+          <button class="mode-btn active" id="pickVideoBtn" type="button">
+            <strong>🎬 Video</strong>
+            <small>Max Resolution + Lossless Audio</small>
+          </button>
+          <button class="mode-btn active" id="pickMusicBtn" type="button">
+            <strong>🎵 Music</strong>
+            <small>Max Bitrate Original Audio</small>
+          </button>
+        </div>
+      </div>
     </section>
 
     <aside style="display:flex; flex-direction:column; gap:18px;">
