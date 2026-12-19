@@ -1,11 +1,14 @@
 (() => {
   'use strict';
 
+  const DEFAULT_API_URL = 'https://thukhant-mmtube-api.hf.space/api/download';
+
   const urlInput = document.getElementById('urlInput');
   const pasteBtn = document.getElementById('pasteBtn');
   const checkBtn = document.getElementById('checkBtn');
   const choiceBox = document.getElementById('choiceBox');
   const detectedTitle = document.getElementById('detectedTitle');
+  const activeCodecBadge = document.getElementById('activeCodecBadge');
   const pickVideoBtn = document.getElementById('pickVideoBtn');
   const pickMusicBtn = document.getElementById('pickMusicBtn');
   const statusBox = document.getElementById('statusBox');
@@ -16,9 +19,25 @@
   const historyList = document.getElementById('historyList');
   const installBtn = document.getElementById('installBtn');
 
+  const hwAv1El = document.getElementById('hwAv1');
+  const hwVp9El = document.getElementById('hwVp9');
+  const hwHevcEl = document.getElementById('hwHevc');
+  const hwHdrEl = document.getElementById('hwHdr');
+  const hwScreenEl = document.getElementById('hwScreen');
+  const hwCodecEl = document.getElementById('hwCodec');
+  const saveProfileBtn = document.getElementById('saveProfileBtn');
+
   let currentUrl = '';
   let currentPlatform = '';
   let deferredInstallPrompt = null;
+  let deviceProfile = {
+    av1: false,
+    vp9: false,
+    hevc: false,
+    hdr: false,
+    screen: '1080x1920',
+    codec: 'H264'
+  };
 
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
@@ -40,146 +59,206 @@
     installBtn.classList.add('hidden');
   });
 
+  function showStatus(msg) {
+    statusBox.textContent = msg;
+    statusBox.classList.add('show');
+  }
+
+  async function probeCodec(contentType) {
+    if (!navigator.mediaCapabilities || !navigator.mediaCapabilities.decodingInfo) {
+      return false;
+    }
+    try {
+      const res = await navigator.mediaCapabilities.decodingInfo({
+        type: 'file',
+        video: {
+          contentType,
+          width: 3840,
+          height: 2160,
+          bitrate: 15000000,
+          framerate: 60
+        }
+      });
+      return Boolean(res.supported && res.powerEfficient);
+    } catch {
+      return false;
+    }
+  }
+
+  function renderHardwareUI(profile) {
+    hwAv1El.textContent = profile.av1 ? 'Hardware ✅' : 'Software ⚠️';
+    hwAv1El.className = profile.av1 ? 'hw-ok' : 'hw-warn';
+
+    hwVp9El.textContent = profile.vp9 ? 'Hardware ✅' : 'Software ⚠️';
+    hwVp9El.className = profile.vp9 ? 'hw-ok' : 'hw-warn';
+
+    hwHevcEl.textContent = profile.hevc ? 'Hardware ✅' : 'Software ⚠️';
+    hwHevcEl.className = profile.hevc ? 'hw-ok' : 'hw-warn';
+
+    hwHdrEl.textContent = profile.hdr ? 'HDR ✅' : 'SDR';
+    hwHdrEl.className = profile.hdr ? 'hw-ok' : 'hw-muted';
+
+    hwScreenEl.textContent = profile.screen;
+    hwCodecEl.textContent = profile.codec;
+    activeCodecBadge.textContent = `Auto Codec: ${profile.codec} (${profile.hdr ? 'HDR' : 'SDR'})`;
+  }
+
+  async function runHardwareAutoCheck() {
+    const [av1, vp9, hevc] = await Promise.all([
+      probeCodec('video/mp4; codecs="av01.0.12M.08"'),
+      probeCodec('video/webm; codecs="vp09.00.51.08"'),
+      probeCodec('video/mp4; codecs="hvc1.1.6.L153.B0"')
+    ]);
+
+    const hdr = Boolean(window.matchMedia && window.matchMedia('(dynamic-range: high)').matches);
+    const dpr = window.devicePixelRatio || 1;
+    const screenRes = `${Math.round(window.screen.width * dpr)}x${Math.round(window.screen.height * dpr)}`;
+
+    let autoCodec = 'H264';
+    if (av1) autoCodec = 'AV1';
+    else if (vp9) autoCodec = 'VP9';
+    else if (hevc) autoCodec = 'HEVC';
+
+    deviceProfile = { av1, vp9, hevc, hdr, screen: screenRes, codec: autoCodec };
+    localStorage.setItem('mmtube_device_profile', JSON.stringify(deviceProfile));
+    renderHardwareUI(deviceProfile);
+  }
+
+  saveProfileBtn.addEventListener('click', () => {
+    localStorage.setItem('mmtube_device_profile', JSON.stringify(deviceProfile));
+    showStatus(`✅ Device Profile သိမ်းပြီးပါပြီ (Auto Codec: ${deviceProfile.codec} • ${deviceProfile.hdr ? 'HDR' : 'SDR'})`);
+  });
+
   function detectPlatform(raw) {
     const u = (raw || '').trim().toLowerCase();
     if (!u.startsWith('http://') && !u.startsWith('https://')) return null;
-    if (u.includes('youtube.com') || u.includes('youtu.be')) return 'YouTube';
-    if (u.includes('facebook.com') || u.includes('fb.watch') || u.includes('fb.com')) return 'Facebook';
-    if (u.includes('tiktok.com') || u.includes('vt.tiktok.com')) return 'TikTok (No WM)';
+    if (u.includes('youtube.com') || u.includes('[invalid URL]')) return 'YouTube';
+    if (u.includes('facebook.com') || u.includes('[invalid URL]') || u.includes('fb.com')) return 'Facebook';
+    if (u.includes('tiktok.com')) return 'TikTok (No WM)';
     return null;
   }
 
-  function showStatus(msg, type = '') {
-    statusBox.textContent = msg;
-    statusBox.className = 'status-box show ' + type;
-  }
-
-  function inspectLink() {
-    const raw = urlInput.value.trim();
-    const platform = detectPlatform(raw);
-    if (!platform) {
-      choiceBox.classList.add('hidden');
-      platformBadge.textContent = 'Invalid';
-      showStatus('YouTube, Facebook, သို့မဟုတ် TikTok Link အမှန်ထည့်ပေးပါ။', 'err');
-      return;
-    }
-    currentUrl = raw;
-    currentPlatform = platform;
-    platformBadge.textContent = platform;
-    detectedTitle.textContent = `✅ ${platform} Link တွေ့ရှိပါပြီ — ရွေးချယ်ပါ`;
-    choiceBox.classList.remove('hidden');
-    showStatus(`${platform} Link မှန်ကန်ပါတယ်။ Video သို့မဟုတ် Music ကို နှိပ်ရွေးပါ။`, 'ok');
-  }
-
-  async function triggerDownload(choice) {
-    if (!currentUrl || !currentPlatform) return;
-    const mode = choice === 'video' ? 'video_max' : 'audio_max';
-    const label = choice === 'video' ? '🎬 Video (Max)' : '🎵 Music (Max)';
-    pushHistory(currentUrl, currentPlatform, label);
-
-    const apiUrl = (localStorage.getItem('mmtube_api_url') || '').trim();
-    const botUser = (localStorage.getItem('mmtube_bot_user') || '').trim();
-
-    if (apiUrl) {
-      showStatus(`${currentPlatform} ${label} ကို MMTube API မှ ဆွဲယူနေပါတယ်...`);
-      try {
-        const res = await fetch(apiUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ url: currentUrl, mode, platform: currentPlatform })
-        });
-        const data = await res.json();
-        if (data.download_url) {
-          showStatus('အဆင်သင့်ဖြစ်ပါပြီ — Download စတင်နေပါတယ်!', 'ok');
-          window.location.href = data.download_url;
-          return;
-        }
-        showStatus(data.message || 'MMTube Cloud Worker ဆီ ပို့ပြီးပါပြီ!', 'ok');
-      } catch (err) {
-        showStatus('API ချိတ်ဆက်မှု မအောင်မြင်ပါ: ' + err.message, 'err');
-      }
-      return;
-    }
-
-    if (botUser) {
-      showStatus(`Telegram @${botUser} ဆီ ဖွင့်ပေးနေပါတယ်...`, 'ok');
-      window.open(`https://t.me/${encodeURIComponent(botUser)}`, '_blank', 'noopener');
-      return;
-    }
-
-    showStatus('Backend Settings ထဲမှာ Worker API URL (သို့) Telegram Bot Username ထည့်ပေးပါ။', 'err');
-  }
-
   function loadSettings() {
-    apiUrlInput.value = localStorage.getItem('mmtube_api_url') || '';
+    const savedApi = localStorage.getItem('mmtube_api_url');
+    apiUrlInput.value = savedApi || DEFAULT_API_URL;
     botUserInput.value = localStorage.getItem('mmtube_bot_user') || '';
+
+    try {
+      const savedProfile = JSON.parse(localStorage.getItem('mmtube_device_profile') || 'null');
+      if (savedProfile && savedProfile.codec) {
+        deviceProfile = savedProfile;
+        renderHardwareUI(deviceProfile);
+      }
+    } catch {}
+    renderHistory();
   }
 
-  function loadHistory() {
+  function addHistory(url, platform, modeLabel) {
+    const items = JSON.parse(localStorage.getItem('mmtube_history') || '[]');
+    items.unshift({ url, platform, modeLabel, time: new Date().toLocaleTimeString() });
+    localStorage.setItem('mmtube_history', JSON.stringify(items.slice(0, 10)));
+    renderHistory();
+  }
+
+  function renderHistory() {
     const items = JSON.parse(localStorage.getItem('mmtube_history') || '[]');
     if (!items.length) {
       historyList.innerHTML = '<small style="color:var(--muted);">No downloads yet.</small>';
       return;
     }
-    historyList.innerHTML = items.map((item) => `
+    historyList.innerHTML = [invalid URL](item => `
       <div class="history-item">
-        <div class="history-meta">
-          <div>${item.url.replace(/</g, '&lt;')}</div>
-          <small>${item.platform} • ${item.mode} • ${item.time}</small>
-        </div>
-        <button class="btn btn-secondary" data-reuse="${encodeURIComponent(item.url)}" type="button">Use</button>
+        <strong>${item.platform} • ${item.modeLabel} (${item.time})</strong>
+        <a href="${item.url}" target="_blank" rel="noopener">${item.url}</a>
       </div>
     `).join('');
   }
 
-  function pushHistory(url, platform, mode) {
-    const items = JSON.parse(localStorage.getItem('mmtube_history') || '[]');
-    items.unshift({
-      url,
-      platform,
-      mode,
-      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-    });
-    localStorage.setItem('mmtube_history', JSON.stringify(items.slice(0, 20)));
-    loadHistory();
-  }
-
-  historyList.addEventListener('click', (e) => {
-    const btn = e.target.closest('[data-reuse]');
-    if (!btn) return;
-    urlInput.value = decodeURIComponent(btn.dataset.reuse);
-    inspectLink();
-  });
-
-  checkBtn.addEventListener('click', inspectLink);
-  pickVideoBtn.addEventListener('click', () => triggerDownload('video'));
-  pickMusicBtn.addEventListener('click', () => triggerDownload('music'));
-
   pasteBtn.addEventListener('click', async () => {
     try {
-      const txt = await navigator.clipboard.readText();
-      if (txt) {
-        urlInput.value = txt.trim();
-        inspectLink();
+      const text = await navigator.clipboard.readText();
+      if (text) {
+        urlInput.value = text.trim();
+        checkLink();
       }
     } catch {
-      showStatus('Clipboard ခွင့်ပြုချက်မရပါ — Link ကို ကိုယ်တိုင် Paste ထည့်ပေးပါ။', 'err');
+      showStatus('Clipboard ခွင့်ပြုချက်မရပါ — Link ကို ကိုယ်တိုင် Paste လုပ်ပေးပါ။');
     }
   });
 
-  saveSettingsBtn.addEventListener('click', () => {
-    localStorage.setItem('mmtube_api_url', apiUrlInput.value.trim());
-    localStorage.setItem('mmtube_bot_user', botUserInput.value.trim().replace(/^@/, ''));
-    showStatus('Settings သိမ်းပြီးပါပြီ။', 'ok');
-  });
-
-  const params = new URLSearchParams(window.location.search);
-  const shared = params.get('url') || params.get('text') || '';
-  if (shared.startsWith('http')) {
-    urlInput.value = shared;
-    inspectLink();
+  function checkLink() {
+    const url = urlInput.value.trim();
+    const platform = detectPlatform(url);
+    if (!platform) {
+      choiceBox.classList.add('hidden');
+      platformBadge.textContent = 'Invalid';
+      showStatus('⚠️ YouTube, Facebook သို့မဟုတ် TikTok Link အမှန်ထည့်ပေးပါ။');
+      return;
+    }
+    currentUrl = url;
+    currentPlatform = platform;
+    platformBadge.textContent = platform;
+    detectedTitle.textContent = `✅ ${platform} Link တွေ့ရှိပါပြီ — ရွေးချယ်ပါ`;
+    choiceBox.classList.remove('hidden');
+    showStatus(`${platform} Link စစ်ဆေးပြီးပါပြီ။ Auto Codec (${deviceProfile.codec}) ဖြင့် Video သို့မဟုတ် Music ရွေးပါ။`);
   }
 
+  checkBtn.addEventListener('click', checkLink);
+
+  async function startDownload(mode, modeLabel) {
+    if (!currentUrl) {
+      showStatus('⚠️ ဦးစွာ Link ထည့်ပြီး Check Link နှိပ်ပါ။');
+      return;
+    }
+
+    const apiUrl = (apiUrlInput.value.trim() || DEFAULT_API_URL);
+    const botUser = botUserInput.value.trim().replace(/^@/, '');
+
+    pickVideoBtn.disabled = true;
+    pickMusicBtn.disabled = true;
+    showStatus(`⏳ ${currentPlatform} (${modeLabel} • ${deviceProfile.codec}) ပြင်ဆင်နေပါသည်... ခဏစောင့်ပါ`);
+
+    try {
+      const resp = await fetch(apiUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          url: currentUrl,
+          mode,
+          platform: currentPlatform,
+          codec: deviceProfile.codec.toLowerCase(),
+          hdr: deviceProfile.hdr,
+          screen: deviceProfile.screen
+        })
+      });
+      const data = await resp.json();
+      if (resp.ok && [invalid URL]_url) {
+        addHistory(currentUrl, currentPlatform, `${modeLabel} [${data.codec || deviceProfile.codec}]`);
+        showStatus(`✅ အဆင်သင့်ဖြစ်ပါပြီ (${data.size_mb ? data.size_mb + ' MB' : 'Direct'}) — ဒေါင်းလုဒ်စတင်နေပါသည်...`);
+        window.location.href = [invalid URL]_url;
+      } else {
+        showStatus(`⚠️ Server Error: ${data.message || 'Download မအောင်မြင်ပါ'}`);
+      }
+    } catch (err) {
+      if (botUser) {
+        [invalid URL](`[invalid URL]`, '_blank');
+      }
+      showStatus(`⚠️ API ချိတ်ဆက်မရပါ: ${err.message}`);
+    } finally {
+      pickVideoBtn.disabled = false;
+      pickMusicBtn.disabled = false;
+    }
+  }
+
+  pickVideoBtn.addEventListener('click', () => startDownload('video_max', '🎬 Video'));
+  pickMusicBtn.addEventListener('click', () => startDownload('audio_max', '🎵 Music'));
+
+  saveSettingsBtn.addEventListener('click', () => {
+    localStorage.setItem('mmtube_api_url', apiUrlInput.value.trim() || DEFAULT_API_URL);
+    localStorage.setItem('mmtube_bot_user', botUserInput.value.trim());
+    showStatus('✅ Backend Settings သိမ်းပြီးပါပြီ။');
+  });
+
   loadSettings();
-  loadHistory();
+  runHardwareAutoCheck();
 })();
