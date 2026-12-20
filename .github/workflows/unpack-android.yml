@@ -1,0 +1,19 @@
+name: Unpack Android MAX
+on:
+  workflow_dispatch:
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          rm -rf android
+          unzip -o MMTube-Android-2026-MAX.zip
+          rm -f MMTube-Android-2026-MAX.zip
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git add -A
+          git commit -m "Upgrade Android app to 2026 MAX-LIMIT" || exit 0
+          git push
