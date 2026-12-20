@@ -1,7 +1,9 @@
 package com.mmtube.app
 
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -12,6 +14,7 @@ import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSiz
 import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
 import com.mmtube.app.ui.MMTubeScreen
 import com.mmtube.app.ui.MMTubeViewModel
+import kotlin.math.roundToInt
 
 class MainActivity : ComponentActivity() {
 
@@ -21,6 +24,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        val maxHz = requestMaxRefreshRate()
+        viewModel.setRefreshRateHz(maxHz)
         handleShareIntent(intent)
 
         setContent {
@@ -37,6 +42,31 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handleShareIntent(intent)
+    }
+
+    private fun requestMaxRefreshRate(): Int {
+        return runCatching {
+            @Suppress("DEPRECATION")
+            val activeDisplay = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                display ?: windowManager.defaultDisplay
+            } else {
+                windowManager.defaultDisplay
+            } ?: return 60
+
+            val currentMode = activeDisplay.mode
+            val bestMode = activeDisplay.supportedModes
+                .filter {
+                    it.physicalWidth == currentMode.physicalWidth &&
+                        it.physicalHeight == currentMode.physicalHeight
+                }
+                .maxByOrNull { it.refreshRate }
+                ?: currentMode
+
+            val params: WindowManager.LayoutParams = window.attributes
+            params.preferredDisplayModeId = bestMode.modeId
+            window.attributes = params
+            bestMode.refreshRate.roundToInt()
+        }.getOrDefault(60)
     }
 
     private fun handleShareIntent(intent: Intent?) {

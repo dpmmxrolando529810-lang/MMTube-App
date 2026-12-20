@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mmtube.app.data.DownloadHistoryItem
 import com.mmtube.app.data.HardwareProfile
+import java.util.Locale
 
 @Composable
 fun MMTubeScreen(
@@ -77,7 +78,7 @@ fun MMTubeScreen(
                     modifier = Modifier.weight(0.9f),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    item(key = "hardware") { HardwareCard(hw = state.hardware) }
+                    item(key = "hardware") { HardwareCard(hw = state.hardware, hz = state.refreshRateHz) }
                     item(key = "settings") {
                         ApiSettingsCard(
                             primary = state.apiEndpoint,
@@ -109,7 +110,7 @@ fun MMTubeScreen(
                         onDownload = viewModel::startDownload
                     )
                 }
-                item(key = "hardware") { HardwareCard(hw = state.hardware) }
+                item(key = "hardware") { HardwareCard(hw = state.hardware, hz = state.refreshRateHz) }
                 item(key = "settings") {
                     ApiSettingsCard(
                         primary = state.apiEndpoint,
@@ -150,15 +151,22 @@ private fun ControlCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column {
-                    Text("MMTube Max", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = Color.White)
+                    Text("MMTube Max v2.1", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = Color.White)
                     Text("YouTube • Facebook • TikTok (No WM)", style = MaterialTheme.typography.bodySmall, color = Color(0xFF94A3B8))
                 }
-                Text(
-                    text = if (state.apiOnline) "● Online" else "● Connecting",
-                    color = if (state.apiOnline) Color(0xFF4ADE80) else Color(0xFFFACC15),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = if (state.apiOnline) "● Online (H3/QUIC)" else "● Connecting",
+                        color = if (state.apiOnline) Color(0xFF4ADE80) else Color(0xFFFACC15),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "${state.refreshRateHz}Hz • Cronet Engine",
+                        color = Color(0xFF38BDF8),
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                }
             }
 
             Row(
@@ -226,8 +234,13 @@ private fun ControlCard(
                     progress = { state.downloadProgress / 100f },
                     modifier = Modifier.fillMaxWidth()
                 )
+                val speedText = if (state.downloadSpeedMbps > 0.05) {
+                    String.format(Locale.US, " • %.1f MB/s", state.downloadSpeedMbps)
+                } else {
+                    ""
+                }
                 Text(
-                    text = "Downloading: ${state.downloadProgress}% (16-Chunk NDK)",
+                    text = "Downloading: ${state.downloadProgress}%$speedText (H3 QUIC • 16-Chunk)",
                     style = MaterialTheme.typography.labelSmall,
                     color = Color(0xFF38BDF8)
                 )
@@ -245,7 +258,7 @@ private fun ControlCard(
 }
 
 @Composable
-private fun HardwareCard(hw: HardwareProfile) {
+private fun HardwareCard(hw: HardwareProfile, hz: Int) {
     Card(
         colors = CardDefaults.cardColors(containerColor = Color(0xFF131C31)),
         modifier = Modifier.fillMaxWidth()
@@ -257,11 +270,12 @@ private fun HardwareCard(hw: HardwareProfile) {
                 color = Color(0xFF38BDF8),
                 fontWeight = FontWeight.Bold
             )
+            HwRow("Network", "Cronet HTTP/3 QUIC + 0-RTT", Color(0xFF4ADE80))
+            HwRow("Display", "${hw.screenRes} @ ${hz}Hz", Color(0xFF4ADE80))
             HwRow("4K60 AV1", if (hw.av1Hw) "Hardware ✓" else "Software", if (hw.av1Hw) Color(0xFF4ADE80) else Color(0xFFFACC15))
             HwRow("4K60 VP9", if (hw.vp9Hw) "Hardware ✓" else "Software", if (hw.vp9Hw) Color(0xFF4ADE80) else Color(0xFFFACC15))
             HwRow("4K60 HEVC", if (hw.hevcHw) "Hardware ✓" else "Software", if (hw.hevcHw) Color(0xFF4ADE80) else Color(0xFFFACC15))
             HwRow("HDR", if (hw.hdrSupported) "HDR ✓" else "SDR", Color(0xFFCBD5E1))
-            HwRow("Screen", hw.screenRes, Color(0xFFCBD5E1))
             HwRow("Auto Codec", hw.autoCodec, Color(0xFF38BDF8))
         }
     }

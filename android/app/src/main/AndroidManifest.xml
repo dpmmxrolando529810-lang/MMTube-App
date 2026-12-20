@@ -19,11 +19,13 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.MMTube">
 
+        <!-- Required for WorkManager Foreground/Expedited Downloads on Android 14-17+ -->
         <service
             android:name="androidx.work.impl.foreground.SystemForegroundService"
             android:foregroundServiceType="dataSync"
             tools:node="merge" />
 
+        <!-- Adaptive-First: No orientation lock, fully resizable for Tablet, Flip, Fold -->
         <activity
             android:name=".MainActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation"
@@ -36,6 +38,7 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <!-- Android Share Sheet: Share YouTube / Facebook / TikTok directly to MMTube -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />

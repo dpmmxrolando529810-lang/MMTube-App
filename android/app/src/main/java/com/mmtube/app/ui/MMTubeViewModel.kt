@@ -33,12 +33,14 @@ data class MMTubeUiState(
     val apiEndpoint: String = DEFAULT_PRIMARY_API,
     val backupEndpoint: String = "",
     val apiOnline: Boolean = false,
+    val refreshRateHz: Int = 60,
     val platform: String = "Ready",
     val linkChecked: Boolean = false,
     val hardware: HardwareProfile = HardwareProfile(),
     val statusMessage: String = "",
     val isLoading: Boolean = false,
     val downloadProgress: Int = 0,
+    val downloadSpeedMbps: Double = 0.0,
     val history: List<DownloadHistoryItem> = emptyList()
 ) {
     companion object {
@@ -65,6 +67,10 @@ class MMTubeViewModel(application: Application) : AndroidViewModel(application) 
 
     init {
         probeHardwareAndPrewarm()
+    }
+
+    fun setRefreshRateHz(hz: Int) {
+        _uiState.update { it.copy(refreshRateHz = hz) }
     }
 
     private fun probeHardwareAndPrewarm() {
@@ -138,6 +144,7 @@ class MMTubeViewModel(application: Application) : AndroidViewModel(application) 
             it.copy(
                 isLoading = true,
                 downloadProgress = 0,
+                downloadSpeedMbps = 0.0,
                 statusMessage = "${state.platform} ($modeLabel • ${state.hardware.autoCodec}) 100% Max Quality ပြင်ဆင်နေပါသည်..."
             )
         }
@@ -193,7 +200,7 @@ class MMTubeViewModel(application: Application) : AndroidViewModel(application) 
                 val fileName = parsedOk.filename ?: "mmtube_${System.currentTimeMillis()}.$defaultExt"
                 enqueueNativeDownload(parsedOk.download_url, fileName)
                 val sizeTag = parsedOk.size_mb?.let { " (${it} MB)" } ?: ""
-                val msg = "16-Chunk Multi-Thread ဒေါင်းလုဒ်စတင်ပါပြီ$sizeTag → Downloads/MMTube"
+                val msg = "16-Chunk Zero-Merge ဒေါင်းလုဒ်စတင်ပါပြီ$sizeTag → Downloads/MMTube"
                 recordHistory(cleanUrl, state.platform, "$modeLabel [${parsedOk.codec ?: state.hardware.autoCodec}]", msg)
             } else {
                 _uiState.update { it.copy(isLoading = false, statusMessage = "Error: $lastError") }
@@ -234,16 +241,24 @@ class MMTubeViewModel(application: Application) : AndroidViewModel(application) 
             workManager.getWorkInfoByIdFlow(work.id).collect { info ->
                 if (info == null) return@collect
                 val pct = info.progress.getInt("progress", 0)
+                val speed = info.progress.getDouble("speed_mbps", 0.0)
                 when (info.state) {
-                    WorkInfo.State.RUNNING -> _uiState.update { it.copy(downloadProgress = pct) }
+                    WorkInfo.State.RUNNING -> _uiState.update {
+                        it.copy(downloadProgress = pct, downloadSpeedMbps = speed)
+                    }
                     WorkInfo.State.SUCCEEDED -> _uiState.update {
                         it.copy(
                             downloadProgress = 100,
+                            downloadSpeedMbps = 0.0,
                             statusMessage = "ဒေါင်းလုဒ်ပြီးဆုံးပါပြီ → Downloads/MMTube/$fileName"
                         )
                     }
                     WorkInfo.State.FAILED -> _uiState.update {
-                        it.copy(downloadProgress = 0, statusMessage = "ဒေါင်းလုဒ် မအောင်မြင်ပါ — ပြန်စမ်းပေးပါ။")
+                        it.copy(
+                            downloadProgress = 0,
+                            downloadSpeedMbps = 0.0,
+                            statusMessage = "ဒေါင်းလုဒ် မအောင်မြင်ပါ — ပြန်စမ်းပေးပါ။"
+                        )
                     }
                     else -> Unit
                 }

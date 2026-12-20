@@ -6,5 +6,6 @@ object NativeEngine {
     }
 
     external fun classifyPlatformNative(url: String): String
+    external fun preallocateFileNative(path: String, sizeBytes: Long): Boolean
     external fun mergeChunksZeroCopyNative(chunkPaths: Array<String>, outputPath: String): Long
 }

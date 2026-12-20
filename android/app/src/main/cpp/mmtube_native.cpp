@@ -7,7 +7,6 @@
 #include <algorithm>
 #include <cctype>
 #include <string>
-#include <vector>
 
 #define LOG_TAG "MMTubeNative"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
@@ -51,7 +50,30 @@ Java_com_mmtube_app_nativecore_NativeEngine_classifyPlatformNative(
     return env->NewStringUTF("Web");
 }
 
-// Optimization #23: Kernel-Level Zero-Copy Chunk Merger using Linux sendfile()
+// 2026 Max-Speed Flash Pre-Allocation (Zero-Fragmentation Contiguous Blocks via posix_fallocate)
+JNIEXPORT jboolean JNICALL
+Java_com_mmtube_app_nativecore_NativeEngine_preallocateFileNative(
+        JNIEnv* env,
+        jobject /* thiz */,
+        jstring path_jstr,
+        jlong size_bytes) {
+    if (!path_jstr || size_bytes <= 0) return JNI_FALSE;
+    const char* path = env->GetStringUTFChars(path_jstr, nullptr);
+    if (!path) return JNI_FALSE;
+
+    int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    env->ReleaseStringUTFChars(path_jstr, path);
+    if (fd < 0) return JNI_FALSE;
+
+    int rc = posix_fallocate(fd, 0, static_cast<off_t>(size_bytes));
+    if (rc != 0) {
+        rc = ftruncate(fd, static_cast<off_t>(size_bytes));
+    }
+    close(fd);
+    return (rc == 0) ? JNI_TRUE : JNI_FALSE;
+}
+
+// Kernel-Level Zero-Copy Chunk Merger using Linux sendfile()
 JNIEXPORT jlong JNICALL
 Java_com_mmtube_app_nativecore_NativeEngine_mergeChunksZeroCopyNative(
         JNIEnv* env,

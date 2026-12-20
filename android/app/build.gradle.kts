@@ -13,8 +13,8 @@ android {
         applicationId = "com.mmtube.app"
         minSdk = 24
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 210
+        versionName = "2.1.0"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
@@ -35,7 +35,7 @@ android {
         }
     }
 
-    // Optimization #17 & #27: Uncompressed 16KB-aligned .so + ABI Splits
+    // 16 KB Page Size Alignment (Android 15-17+) + ABI Splits
     packaging {
         jniLibs {
             useLegacyPackaging = false
@@ -96,16 +96,18 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material3:material3-window-size-class")
 
-    // Optimization #14: Zero-Reflection JSON Serialization
+    // Zero-Reflection JSON Serialization + Coroutines
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.1")
 
-    // Optimization #11 & #22: High-Speed OkHttp (HTTP/2 + Connection Pooling)
+    // 2026 MAX-SPEED NETWORKING: Chromium Cronet HTTP/3 (QUIC + 0-RTT + Brotli + 16KB Ready) + OkHttp
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("org.chromium.net:cronet-bundled:500.1.0")
+    implementation("com.google.net.cronet:cronet-okhttp:0.1.2")
 
-    // Optimization #28: Doze-Aware Background Download
+    // Doze-Aware Expedited Background Download
     implementation("androidx.work:work-runtime-ktx:2.10.0")
 
-    // Optimization #16: ART AOT Baseline Profile Installer for Sideload APKs
+    // ART AOT Baseline Profile Installer for Sideload APKs
     implementation("androidx.profileinstaller:profileinstaller:1.4.1")
 }

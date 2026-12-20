@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.Environment
+import android.os.SystemClock
 import android.provider.MediaStore
 import androidx.core.app.NotificationCompat
 import androidx.work.CoroutineWorker
@@ -23,10 +24,16 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
+import java.io.FileOutputStream
+import java.io.RandomAccessFile
+import java.nio.ByteBuffer
+import java.nio.channels.FileChannel
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
-// 2026 Max-Speed Worker: 16-Chunk Parallel Range Download + Throttled Progress + C++20 NDK sendfile() Zero-Copy Merge + MediaStore Save
+// 2026 MAX-CEILING Worker:
+// 16-Chunk Parallel Range Download + Direct POSIX pwrite64 (FileChannel.write at offset)
+// + Zero-Merge IS_PENDING Direct-to-MediaStore Write + 256KB DirectByteBuffer + Live MB/s Telemetry
 class DownloadWorker(
     appContext: Context,
     params: WorkerParameters
@@ -44,8 +51,8 @@ class DownloadWorker(
         }
         val notification = NotificationCompat.Builder(applicationContext, channelId)
             .setSmallIcon(android.R.drawable.stat_sys_download)
-            .setContentTitle("MMTube Max")
-            .setContentText("16-Chunk Max-Speed Download in progress...")
+            .setContentTitle("MMTube Max v2.0")
+            .setContentText("16-Chunk Zero-Merge Max-Speed Download...")
             .setOngoing(true)
             .build()
 
@@ -63,21 +70,39 @@ class DownloadWorker(
 
         val client = (applicationContext as MMTubeApp).httpClient
         val tempDir = File(applicationContext.cacheDir, "dl_${System.currentTimeMillis()}").apply { mkdirs() }
-        val mergedTemp = File(tempDir, fileName)
+        val preallocatedTemp = File(tempDir, fileName)
 
         return@withContext runCatching {
-            setProgress(workDataOf("progress" to 5))
+            setProgress(workDataOf("progress" to 2, "speed_mbps" to 0.0))
             val (contentLength, supportsRanges) = probeFileMeta(client, downloadUrl)
 
-            val downloadedFile = if (supportsRanges && contentLength >= 2L * 1024L * 1024L) {
-                downloadMultiChunk(client, downloadUrl, contentLength, tempDir, mergedTemp)
+            if (supportsRanges && contentLength >= 2L * 1024L * 1024L) {
+                // Path A (Fastest): Direct 16-Chunk pwrite64 straight into MediaStore IS_PENDING (1x disk write, ZERO merge, ZERO copy!)
+                val directSaved = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    runCatching {
+                        downloadDirectToMediaStore(client, downloadUrl, contentLength, fileName, mimeType)
+                    }.getOrDefault(false)
+                } else {
+                    false
+                }
+
+                if (!directSaved) {
+                    // Path B (Fallback): posix_fallocate() single file + 16-Chunk pwrite64 + copy to Downloads
+                    NativeEngine.preallocateFileNative(preallocatedTemp.absolutePath, contentLength)
+                    RandomAccessFile(preallocatedTemp, "rw").use { raf ->
+                        raf.setLength(contentLength)
+                        downloadParallelToChannel(client, downloadUrl, contentLength, raf.channel)
+                    }
+                    setProgress(workDataOf("progress" to 96, "speed_mbps" to 0.0))
+                    saveToDownloads(preallocatedTemp, fileName, mimeType)
+                }
             } else {
-                downloadSingleStream(client, downloadUrl, contentLength, mergedTemp)
+                downloadSingleStream(client, downloadUrl, contentLength, preallocatedTemp)
+                setProgress(workDataOf("progress" to 96, "speed_mbps" to 0.0))
+                saveToDownloads(preallocatedTemp, fileName, mimeType)
             }
 
-            setProgress(workDataOf("progress" to 95))
-            saveToDownloads(downloadedFile, fileName, mimeType)
-            setProgress(workDataOf("progress" to 100))
+            setProgress(workDataOf("progress" to 100, "speed_mbps" to 0.0))
             Result.success(workDataOf("file_name" to fileName))
         }.getOrElse {
             Result.retry()
@@ -97,23 +122,56 @@ class DownloadWorker(
         }.getOrDefault(Pair(-1L, false))
     }
 
-    private suspend fun downloadMultiChunk(
+    private suspend fun downloadDirectToMediaStore(
         client: OkHttpClient,
         url: String,
         totalBytes: Long,
-        tempDir: File,
-        mergedOutput: File
-    ): File = coroutineScope {
+        fileName: String,
+        mimeType: String
+    ): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false
+        val resolver = applicationContext.contentResolver
+        val values = ContentValues().apply {
+            put(MediaStore.Downloads.DISPLAY_NAME, fileName)
+            put(MediaStore.Downloads.MIME_TYPE, mimeType)
+            put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/MMTube")
+            put(MediaStore.Downloads.IS_PENDING, 1)
+        }
+        val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return false
+
+        return try {
+            resolver.openFileDescriptor(uri, "rw")?.use { pfd ->
+                FileOutputStream(pfd.fileDescriptor).channel.use { channel ->
+                    downloadParallelToChannel(client, url, totalBytes, channel)
+                    channel.force(false)
+                }
+            } ?: error("Cannot open MediaStore FD")
+
+            val doneValues = ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }
+            resolver.update(uri, doneValues, null, null)
+            true
+        } catch (t: Throwable) {
+            runCatching { resolver.delete(uri, null, null) }
+            false
+        }
+    }
+
+    private suspend fun downloadParallelToChannel(
+        client: OkHttpClient,
+        url: String,
+        totalBytes: Long,
+        channel: FileChannel
+    ) = coroutineScope {
         val chunkCount = 16
         val chunkSize = (totalBytes + chunkCount - 1) / chunkCount
         val downloadedTotal = AtomicLong(0L)
-        val lastReportedPct = AtomicInteger(5)
+        val lastReportedPct = AtomicInteger(2)
+        val startMs = SystemClock.elapsedRealtime()
 
-        val chunkFiles = (0 until chunkCount).mapNotNull { idx ->
+        (0 until chunkCount).mapNotNull { idx ->
             val start = idx * chunkSize
             if (start >= totalBytes) return@mapNotNull null
             val end = minOf(totalBytes - 1, start + chunkSize - 1)
-            val partFile = File(tempDir, "part_$idx.bin")
 
             async(Dispatchers.IO) {
                 val req = Request.Builder()
@@ -124,32 +182,35 @@ class DownloadWorker(
                 client.newCall(req).execute().use { resp ->
                     if (!resp.isSuccessful) error("Chunk $idx HTTP ${resp.code}")
                     val body = resp.body ?: error("Empty chunk $idx")
-                    val buf = ByteArray(128 * 1024)
+                    val rawBuf = ByteArray(256 * 1024)
+                    val directBuf = ByteBuffer.allocateDirect(256 * 1024)
+                    var writeOffset = start
+
                     body.byteStream().use { input ->
-                        partFile.outputStream().use { out ->
-                            while (true) {
-                                val read = input.read(buf)
-                                if (read <= 0) break
-                                out.write(buf, 0, read)
-                                val done = downloadedTotal.addAndGet(read.toLong())
-                                val pct = ((done * 85L) / totalBytes).toInt().coerceIn(5, 90)
-                                val prev = lastReportedPct.get()
-                                if (pct >= prev + 2 && lastReportedPct.compareAndSet(prev, pct)) {
-                                    setProgress(workDataOf("progress" to pct))
-                                }
+                        while (true) {
+                            val read = input.read(rawBuf)
+                            if (read <= 0) break
+                            directBuf.clear()
+                            directBuf.put(rawBuf, 0, read)
+                            directBuf.flip()
+                            while (directBuf.hasRemaining()) {
+                                val written = channel.write(directBuf, writeOffset)
+                                writeOffset += written
+                            }
+
+                            val done = downloadedTotal.addAndGet(read.toLong())
+                            val pct = ((done * 93L) / totalBytes).toInt().coerceIn(2, 95)
+                            val prev = lastReportedPct.get()
+                            if (pct >= prev + 2 && lastReportedPct.compareAndSet(prev, pct)) {
+                                val elapsedSec = ((SystemClock.elapsedRealtime() - startMs).coerceAtLeast(100L)) / 1000.0
+                                val mbps = (done / (1024.0 * 1024.0)) / elapsedSec
+                                setProgress(workDataOf("progress" to pct, "speed_mbps" to mbps))
                             }
                         }
                     }
                 }
-                partFile
             }
         }.awaitAll()
-
-        setProgress(workDataOf("progress" to 92))
-        val paths = chunkFiles.map { it.absolutePath }.toTypedArray()
-        val mergedBytes = NativeEngine.mergeChunksZeroCopyNative(paths, mergedOutput.absolutePath)
-        if (mergedBytes <= 0L) error("NDK zero-copy merge failed")
-        mergedOutput
     }
 
     private suspend fun downloadSingleStream(
@@ -158,14 +219,15 @@ class DownloadWorker(
         expectedBytes: Long,
         outputFile: File
     ): File {
+        val startMs = SystemClock.elapsedRealtime()
         val req = Request.Builder().url(url).build()
         client.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) error("HTTP ${resp.code}")
             val body = resp.body ?: error("Empty response body")
             val total = if (expectedBytes > 0) expectedBytes else body.contentLength()
             var copied = 0L
-            var lastPct = 5
-            val buf = ByteArray(128 * 1024)
+            var lastPct = 2
+            val buf = ByteArray(256 * 1024)
             body.byteStream().use { input ->
                 outputFile.outputStream().use { out ->
                     while (true) {
@@ -174,10 +236,12 @@ class DownloadWorker(
                         out.write(buf, 0, read)
                         copied += read
                         if (total > 0) {
-                            val pct = ((copied * 90L) / total).toInt().coerceIn(5, 90)
+                            val pct = ((copied * 93L) / total).toInt().coerceIn(2, 95)
                             if (pct >= lastPct + 2) {
                                 lastPct = pct
-                                setProgress(workDataOf("progress" to pct))
+                                val elapsedSec = ((SystemClock.elapsedRealtime() - startMs).coerceAtLeast(100L)) / 1000.0
+                                val mbps = (copied / (1024.0 * 1024.0)) / elapsedSec
+                                setProgress(workDataOf("progress" to pct, "speed_mbps" to mbps))
                             }
                         }
                     }
@@ -200,7 +264,7 @@ class DownloadWorker(
             ) ?: error("MediaStore insert failed")
 
             applicationContext.contentResolver.openOutputStream(uri)?.use { out ->
-                sourceFile.inputStream().use { input -> input.copyTo(out, 128 * 1024) }
+                sourceFile.inputStream().use { input -> input.copyTo(out, 256 * 1024) }
             }
         } else {
             val dir = File(

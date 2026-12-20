@@ -2,4 +2,7 @@ HSPLcom/mmtube/app/MainActivity;->**(**)**
 HSPLcom/mmtube/app/MMTubeApp;->**(**)**
 HSPLcom/mmtube/app/ui/MMTubeScreenKt;->**(**)**
 HSPLcom/mmtube/app/ui/MMTubeViewModel;->**(**)**
+HSPLcom/mmtube/app/data/HardwareProbe;->**(**)**
+HSPLcom/mmtube/app/data/DownloadWorker;->**(**)**
+HSPLcom/mmtube/app/data/ModelsKt;->**(**)**
 HSPLcom/mmtube/app/nativecore/NativeEngine;->**(**)**
