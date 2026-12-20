@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.OutOfQuotaPolicy
+import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.workDataOf
 import com.mmtube.app.MMTubeApp
@@ -12,7 +13,8 @@ import com.mmtube.app.data.DownloadHistoryItem
 import com.mmtube.app.data.DownloadRequest
 import com.mmtube.app.data.DownloadResponse
 import com.mmtube.app.data.DownloadWorker
-import com.mmtube.app.data.QualityMode
+import com.mmtube.app.data.HardwareProbe
+import com.mmtube.app.data.HardwareProfile
 import com.mmtube.app.nativecore.NativeEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,99 +30,224 @@ import okhttp3.RequestBody.Companion.toRequestBody
 
 data class MMTubeUiState(
     val url: String = "",
-    val apiEndpoint: String = "",
+    val apiEndpoint: String = DEFAULT_PRIMARY_API,
+    val backupEndpoint: String = "",
+    val apiOnline: Boolean = false,
     val platform: String = "Ready",
-    val selectedMode: QualityMode = QualityMode.VIDEO_MAX,
+    val linkChecked: Boolean = false,
+    val hardware: HardwareProfile = HardwareProfile(),
     val statusMessage: String = "",
     val isLoading: Boolean = false,
+    val downloadProgress: Int = 0,
     val history: List<DownloadHistoryItem> = emptyList()
-)
+) {
+    companion object {
+        const val DEFAULT_PRIMARY_API = "https://thukhant-mmtube-api.hf.space/api/download"
+        const val DEFAULT_HEALTH_URL = "https://thukhant-mmtube-api.hf.space/health"
+    }
+}
 
 class MMTubeViewModel(application: Application) : AndroidViewModel(application) {
 
     private val json = Json { ignoreUnknownKeys = true }
     private val prefs = application.getSharedPreferences("mmtube_prefs", Application.MODE_PRIVATE)
     private val client = (application as MMTubeApp).httpClient
+    private val workManager = WorkManager.getInstance(application)
 
     private val _uiState = MutableStateFlow(
-        MMTubeUiState(apiEndpoint = prefs.getString("api_url", "").orEmpty())
+        MMTubeUiState(
+            apiEndpoint = prefs.getString("api_url", MMTubeUiState.DEFAULT_PRIMARY_API)
+                ?.takeIf { it.isNotBlank() } ?: MMTubeUiState.DEFAULT_PRIMARY_API,
+            backupEndpoint = prefs.getString("backup_api_url", "").orEmpty()
+        )
     )
     val uiState: StateFlow<MMTubeUiState> = _uiState.asStateFlow()
 
+    init {
+        probeHardwareAndPrewarm()
+    }
+
+    private fun probeHardwareAndPrewarm() {
+        viewModelScope.launch(Dispatchers.Default) {
+            val hw = HardwareProbe.probe(getApplication())
+            _uiState.update { it.copy(hardware = hw) }
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            val online = runCatching {
+                val req = Request.Builder().url(MMTubeUiState.DEFAULT_HEALTH_URL).get().build()
+                client.newCall(req).execute().use { it.isSuccessful }
+            }.getOrDefault(false)
+            _uiState.update { it.copy(apiOnline = online) }
+        }
+    }
+
     fun onUrlChange(newUrl: String) {
-        val detected = NativeEngine.classifyPlatformNative(newUrl)
-        _uiState.update { it.copy(url = newUrl, platform = detected) }
+        _uiState.update { it.copy(url = newUrl, linkChecked = false) }
     }
 
-    fun onModeSelected(mode: QualityMode) {
-        _uiState.update { it.copy(selectedMode = mode) }
+    fun checkLink(overrideUrl: String? = null) {
+        val raw = (overrideUrl ?: _uiState.value.url).trim()
+        if (!raw.startsWith("http://") && !raw.startsWith("https://")) {
+            _uiState.update {
+                it.copy(
+                    url = raw,
+                    platform = "Invalid",
+                    linkChecked = false,
+                    statusMessage = "YouTube, Facebook သို့မဟုတ် TikTok Link အမှန်ထည့်ပေးပါ။"
+                )
+            }
+            return
+        }
+        val detected = NativeEngine.classifyPlatformNative(raw)
+        val valid = detected != "Web" && detected != "Unknown"
+        _uiState.update {
+            it.copy(
+                url = raw,
+                platform = if (valid) detected else "Web",
+                linkChecked = true,
+                statusMessage = "$detected Link တွေ့ရှိပါပြီ — Auto Codec (${it.hardware.autoCodec}) ဖြင့် Video သို့မဟုတ် Music ရွေးပါ။"
+            )
+        }
     }
 
-    fun onApiEndpointChange(endpoint: String) {
-        prefs.edit().putString("api_url", endpoint.trim()).apply()
-        _uiState.update { it.copy(apiEndpoint = endpoint.trim(), statusMessage = "API URL saved.") }
+    fun onApiSettingsSave(primary: String, backup: String) {
+        val cleanPrimary = primary.trim().ifBlank { MMTubeUiState.DEFAULT_PRIMARY_API }
+        val cleanBackup = backup.trim()
+        prefs.edit()
+            .putString("api_url", cleanPrimary)
+            .putString("backup_api_url", cleanBackup)
+            .apply()
+        _uiState.update {
+            it.copy(
+                apiEndpoint = cleanPrimary,
+                backupEndpoint = cleanBackup,
+                statusMessage = "API Settings သိမ်းပြီးပါပြီ။"
+            )
+        }
     }
 
-    // Optimization #9: Off-Main-Thread Network & Serialization
-    fun startDownload() {
+    fun startDownload(mode: String, modeLabel: String) {
         val state = _uiState.value
         val cleanUrl = state.url.trim()
         if (!cleanUrl.startsWith("http")) {
-            _uiState.update { it.copy(statusMessage = "Please enter a valid YouTube, Facebook, or TikTok URL.") }
-            return
-        }
-        if (state.apiEndpoint.isBlank()) {
-            _uiState.update { it.copy(statusMessage = "Set your MMTube Cloudflare Worker API URL first.") }
+            _uiState.update { it.copy(statusMessage = "ဦးစွာ Link ထည့်ပြီး Check Link နှိပ်ပါ။") }
             return
         }
 
-        _uiState.update { it.copy(isLoading = true, statusMessage = "Contacting MMTube Engine...") }
+        _uiState.update {
+            it.copy(
+                isLoading = true,
+                downloadProgress = 0,
+                statusMessage = "${state.platform} ($modeLabel • ${state.hardware.autoCodec}) 100% Max Quality ပြင်ဆင်နေပါသည်..."
+            )
+        }
 
         viewModelScope.launch(Dispatchers.IO) {
             val payload = json.encodeToString(
-                DownloadRequest(cleanUrl, state.selectedMode.apiValue, state.platform)
-            )
-            val req = Request.Builder()
-                .url(state.apiEndpoint)
-                .post(payload.toRequestBody("application/json".toMediaType()))
-                .build()
-
-            val resultMsg = runCatching {
-                client.newCall(req).execute().use { resp ->
-                    val raw = resp.body?.string().orEmpty()
-                    val parsed = runCatching { json.decodeFromString<DownloadResponse>(raw) }.getOrNull()
-                    if (parsed?.download_url != null) {
-                        enqueueNativeDownload(parsed.download_url)
-                        "Download started in background (Downloads/MMTube)!"
-                    } else {
-                        parsed?.message ?: "Queued on MMTube Cloud Worker (HTTP ${resp.code})."
-                    }
-                }
-            }.getOrElse { "Network error: ${it.message}" }
-
-            val item = DownloadHistoryItem(
-                id = System.currentTimeMillis(),
-                url = cleanUrl,
-                platform = state.platform,
-                mode = state.selectedMode.title,
-                status = resultMsg
-            )
-
-            _uiState.update {
-                it.copy(
-                    isLoading = false,
-                    statusMessage = resultMsg,
-                    history = listOf(item) + it.history.take(29)
+                DownloadRequest(
+                    url = cleanUrl,
+                    mode = mode,
+                    platform = state.platform,
+                    codec = state.hardware.autoCodec.lowercase(),
+                    hdr = state.hardware.hdrSupported,
+                    screen = state.hardware.screenRes
                 )
+            )
+
+            val endpoints = listOfNotNull(
+                state.apiEndpoint.takeIf { it.isNotBlank() },
+                state.backupEndpoint.takeIf { it.isNotBlank() }
+            )
+
+            var parsedOk: DownloadResponse? = null
+            var lastError = "API ချိတ်ဆက်မရပါ"
+
+            for (ep in endpoints) {
+                val res = runCatching {
+                    val req = Request.Builder()
+                        .url(ep)
+                        .post(payload.toRequestBody("application/json".toMediaType()))
+                        .build()
+                    client.newCall(req).execute().use { resp ->
+                        val raw = resp.body?.string().orEmpty()
+                        val parsed = runCatching { json.decodeFromString<DownloadResponse>(raw) }.getOrNull()
+                        if (resp.isSuccessful && parsed?.download_url != null) {
+                            parsed
+                        } else {
+                            lastError = parsed?.message ?: "HTTP ${resp.code}"
+                            null
+                        }
+                    }
+                }.getOrElse {
+                    lastError = it.message ?: "Network error"
+                    null
+                }
+                if (res != null) {
+                    parsedOk = res
+                    break
+                }
+            }
+
+            if (parsedOk?.download_url != null) {
+                val defaultExt = if (mode.contains("audio")) "m4a" else "mp4"
+                val fileName = parsedOk.filename ?: "mmtube_${System.currentTimeMillis()}.$defaultExt"
+                enqueueNativeDownload(parsedOk.download_url, fileName)
+                val sizeTag = parsedOk.size_mb?.let { " (${it} MB)" } ?: ""
+                val msg = "16-Chunk Multi-Thread ဒေါင်းလုဒ်စတင်ပါပြီ$sizeTag → Downloads/MMTube"
+                recordHistory(cleanUrl, state.platform, "$modeLabel [${parsedOk.codec ?: state.hardware.autoCodec}]", msg)
+            } else {
+                _uiState.update { it.copy(isLoading = false, statusMessage = "Error: $lastError") }
             }
         }
     }
 
-    private fun enqueueNativeDownload(directUrl: String) {
+    private fun recordHistory(url: String, platform: String, mode: String, msg: String) {
+        val item = DownloadHistoryItem(
+            id = System.currentTimeMillis(),
+            url = url,
+            platform = platform,
+            mode = mode,
+            status = msg
+        )
+        _uiState.update {
+            it.copy(
+                isLoading = false,
+                statusMessage = msg,
+                history = listOf(item) + it.history.take(29)
+            )
+        }
+    }
+
+    private fun enqueueNativeDownload(directUrl: String, fileName: String) {
         val work = OneTimeWorkRequestBuilder<DownloadWorker>()
             .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
-            .setInputData(workDataOf("download_url" to directUrl))
+            .setInputData(
+                workDataOf(
+                    "download_url" to directUrl,
+                    "file_name" to fileName
+                )
+            )
             .build()
-        WorkManager.getInstance(getApplication()).enqueue(work)
+        workManager.enqueue(work)
+
+        viewModelScope.launch {
+            workManager.getWorkInfoByIdFlow(work.id).collect { info ->
+                if (info == null) return@collect
+                val pct = info.progress.getInt("progress", 0)
+                when (info.state) {
+                    WorkInfo.State.RUNNING -> _uiState.update { it.copy(downloadProgress = pct) }
+                    WorkInfo.State.SUCCEEDED -> _uiState.update {
+                        it.copy(
+                            downloadProgress = 100,
+                            statusMessage = "ဒေါင်းလုဒ်ပြီးဆုံးပါပြီ → Downloads/MMTube/$fileName"
+                        )
+                    }
+                    WorkInfo.State.FAILED -> _uiState.update {
+                        it.copy(downloadProgress = 0, statusMessage = "ဒေါင်းလုဒ် မအောင်မြင်ပါ — ပြန်စမ်းပေးပါ။")
+                    }
+                    else -> Unit
+                }
+            }
+        }
     }
 }

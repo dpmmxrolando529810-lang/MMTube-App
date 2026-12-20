@@ -43,7 +43,7 @@ class MainActivity : ComponentActivity() {
         if (intent?.action == Intent.ACTION_SEND && intent.type == "text/plain") {
             val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)
             if (!sharedText.isNullOrBlank()) {
-                viewModel.onUrlChange(sharedText.trim())
+                viewModel.checkLink(sharedText.trim())
             }
         }
     }
