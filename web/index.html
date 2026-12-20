@@ -7,12 +7,21 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="MMTube">
-  <title>MMTube Max — Video & Music Downloader</title>
+  <title>MMTube Max — 100% Real Max Quality Downloader</title>
+  <link rel="preconnect" href="https://thukhant-mmtube-api.hf.space" crossorigin>
+  <link rel="dns-prefetch" href="https://thukhant-mmtube-api.hf.space">
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" type="image/svg+xml" href="./icon.svg">
   <link rel="apple-touch-icon" href="./icon.svg">
   <link rel="stylesheet" href="./styles.css">
   <style>
+    .card { contain: layout style paint; content-visibility: auto; }
+    .btn, .mode-btn {
+      touch-action: manipulation;
+      will-change: transform;
+      transition: transform 0.12s cubic-bezier(0.2, 0, 0, 1), opacity 0.12s ease;
+    }
+    .btn:active, .mode-btn:active { transform: scale(0.97); }
     .hw-row {
       display: flex;
       justify-content: space-between;
@@ -26,20 +35,30 @@
     .hw-warn { color: #facc15; font-weight: 600; }
     .hw-muted { color: #cbd5e1; font-weight: 500; }
     .hw-codec { color: #38bdf8; font-weight: 700; }
+    .api-dot {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #facc15;
+      margin-right: 6px;
+      vertical-align: middle;
+    }
+    .badge .online { background: #4ade80; }
   </style>
 </head>
 <body>
   <main class="app-shell">
     <header class="topbar">
       <div class="brand">
-        <img src="./icon.svg" alt="MMTube Logo">
+        <img src="./icon.svg" alt="MMTube Logo" width="44" height="44" decoding="async">
         <div>
           <h1>MMTube Max</h1>
           <span>YouTube • Facebook • TikTok (No WM)</span>
         </div>
       </div>
       <div class="chip-row">
-        <span class="badge" id="platformBadge">Ready</span>
+        <span class="badge" id="platformBadge"><span class="api-dot" id="apiDot"></span>Ready</span>
         <button class="btn btn-secondary hidden" id="installBtn" type="button">Install App</button>
       </div>
     </header>
@@ -47,7 +66,7 @@
     <section class="card">
       <h2>1. Link ထည့်ပြီး စစ်ဆေးပါ</h2>
       <div class="input-group">
-        <input id="urlInput" type="url" placeholder="YouTube / Facebook / TikTok Link ထည့်ပါ..." autocomplete="off">
+        <input id="urlInput" type="url" placeholder="YouTube / Facebook / TikTok Link ထည့်ပါ..." autocomplete="off" enterkeyhint="go">
         <button class="btn btn-secondary" id="pasteBtn" type="button">Paste</button>
       </div>
       <button class="btn btn-primary" id="checkBtn" type="button">Check Link</button>
@@ -60,12 +79,12 @@
         </div>
         <div class="mode-grid">
           <button class="mode-btn active" id="pickVideoBtn" type="button">
-            <strong>🎬 Video</strong>
-            <small>Max Resolution + Auto Hardware Codec</small>
+            <strong>🎬 Video (Max)</strong>
+            <small>100% Original Max Res + Zero Re-encode</small>
           </button>
           <button class="mode-btn active" id="pickMusicBtn" type="button">
-            <strong>🎵 Music</strong>
-            <small>Max Bitrate Original Audio</small>
+            <strong>🎵 Music (Max)</strong>
+            <small>100% Original Bitrate Audio (Lossless Extract)</small>
           </button>
         </div>
       </div>
