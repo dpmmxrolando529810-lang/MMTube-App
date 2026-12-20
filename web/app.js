@@ -2,6 +2,7 @@
   'use strict';
 
   const DEFAULT_API_URL = 'https://thukhant-mmtube-api.hf.space/api/download';
+  const HEALTH_URL = 'https://thukhant-mmtube-api.hf.space/health';
 
   const urlInput = document.getElementById('urlInput');
   const pasteBtn = document.getElementById('pasteBtn');
@@ -13,6 +14,7 @@
   const pickMusicBtn = document.getElementById('pickMusicBtn');
   const statusBox = document.getElementById('statusBox');
   const platformBadge = document.getElementById('platformBadge');
+  const apiDot = document.getElementById('apiDot');
   const apiUrlInput = document.getElementById('apiUrlInput');
   const botUserInput = document.getElementById('botUserInput');
   const saveSettingsBtn = document.getElementById('saveSettingsBtn');
@@ -44,6 +46,11 @@
       navigator.serviceWorker.register('./sw.js').catch(() => {});
     });
   }
+
+  // Pre-warm HF Space TLS/HTTP2 connection immediately on page open
+  fetch(HEALTH_URL, { mode: 'cors', cache: 'no-store' })
+    .then(r => { if (r.ok && apiDot) apiDot.classList.add('online'); })
+    .catch(() => {});
 
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
@@ -186,6 +193,10 @@
     }
   });
 
+  urlInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') checkLink();
+  });
+
   function checkLink() {
     const url = urlInput.value.trim();
     const platform = detectPlatform(url);
@@ -216,7 +227,7 @@
 
     pickVideoBtn.disabled = true;
     pickMusicBtn.disabled = true;
-    showStatus(`⏳ ${currentPlatform} (${modeLabel} • ${deviceProfile.codec}) ပြင်ဆင်နေပါသည်... ခဏစောင့်ပါ`);
+    showStatus(`⚡ ${currentPlatform} (${modeLabel} • ${deviceProfile.codec}) 100% Max Quality ပြင်ဆင်နေပါသည်...`);
 
     try {
       const resp = await fetch(apiUrl, {
@@ -234,7 +245,7 @@
       const data = await resp.json();
       if (resp.ok && data.download_url) {
         addHistory(currentUrl, currentPlatform, `${modeLabel} [${data.codec || deviceProfile.codec}]`);
-        showStatus(`✅ အဆင်သင့်ဖြစ်ပါပြီ (${data.size_mb ? data.size_mb + ' MB' : 'Direct'}) — ဒေါင်းလုဒ်စတင်နေပါသည်...`);
+        showStatus(`✅ အဆင်သင့်ဖြစ်ပါပြီ (${data.size_mb ? data.size_mb + ' MB' : 'Direct Max'}) — ဒေါင်းလုဒ်စတင်နေပါသည်...`);
         window.location.href = data.download_url;
       } else {
         showStatus(`⚠️ Server Error: ${data.message || 'Download မအောင်မြင်ပါ'}`);
