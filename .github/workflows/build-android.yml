@@ -19,7 +19,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
           java-version: '21'
@@ -44,3 +44,13 @@ jobs:
           name: MMTube-Android-APKs
           path: android/app/build/outputs/apk/release/*.apk
           retention-days: 30
+
+      - name: Publish to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v2.0.${{ github.run_number }}
+          name: MMTube Max v2.0.${{ github.run_number }}
+          body: |
+            MMTube Max Android Release APKs (Kotlin 2.1 + Jetpack Compose + C++20 NDK, 16 KB Page Size Ready)
+            - Recommended for modern phones: `app-arm64-v8a-release.apk`
+          files: android/app/build/outputs/apk/release/*.apk
