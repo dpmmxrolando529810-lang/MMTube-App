@@ -198,19 +198,20 @@ class MMTubeViewModel(application: Application) : AndroidViewModel(application) 
             if (parsedOk?.download_url != null) {
                 val defaultExt = if (mode.contains("audio")) "m4a" else "mp4"
                 val fileName = parsedOk.filename ?: "mmtube_${System.currentTimeMillis()}.$defaultExt"
-                enqueueNativeDownload(parsedOk.download_url, fileName)
                 val sizeTag = parsedOk.size_mb?.let { " (${it} MB)" } ?: ""
                 val msg = "16-Chunk Zero-Merge ဒေါင်းလုဒ်စတင်ပါပြီ$sizeTag → Downloads/MMTube"
-                recordHistory(cleanUrl, state.platform, "$modeLabel [${parsedOk.codec ?: state.hardware.autoCodec}]", msg)
+                val historyId = recordHistory(cleanUrl, state.platform, "$modeLabel [${parsedOk.codec ?: state.hardware.autoCodec}]", msg)
+                enqueueNativeDownload(parsedOk.download_url, fileName, historyId)
             } else {
                 _uiState.update { it.copy(isLoading = false, statusMessage = "Error: $lastError") }
             }
         }
     }
 
-    private fun recordHistory(url: String, platform: String, mode: String, msg: String) {
+    private fun recordHistory(url: String, platform: String, mode: String, msg: String): Long {
+        val id = System.currentTimeMillis()
         val item = DownloadHistoryItem(
-            id = System.currentTimeMillis(),
+            id = id,
             url = url,
             platform = platform,
             mode = mode,
@@ -223,9 +224,18 @@ class MMTubeViewModel(application: Application) : AndroidViewModel(application) 
                 history = listOf(item) + it.history.take(29)
             )
         }
+        return id
     }
 
-    private fun enqueueNativeDownload(directUrl: String, fileName: String) {
+    private fun updateHistoryStatus(historyId: Long, newStatus: String) {
+        _uiState.update { state ->
+            state.copy(
+                history = state.history.map { if (it.id == historyId) it.copy(status = newStatus) else it }
+            )
+        }
+    }
+
+    private fun enqueueNativeDownload(directUrl: String, fileName: String, historyId: Long) {
         val work = OneTimeWorkRequestBuilder<DownloadWorker>()
             .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
             .setInputData(
@@ -246,19 +256,28 @@ class MMTubeViewModel(application: Application) : AndroidViewModel(application) 
                     WorkInfo.State.RUNNING -> _uiState.update {
                         it.copy(downloadProgress = pct, downloadSpeedMbps = speed)
                     }
-                    WorkInfo.State.SUCCEEDED -> _uiState.update {
-                        it.copy(
-                            downloadProgress = 100,
-                            downloadSpeedMbps = 0.0,
-                            statusMessage = "ဒေါင်းလုဒ်ပြီးဆုံးပါပြီ → Downloads/MMTube/$fileName"
-                        )
+                    WorkInfo.State.SUCCEEDED -> {
+                        val doneMsg = "ဒေါင်းလုဒ်ပြီးဆုံးပါပြီ ✓ → Downloads/MMTube/$fileName"
+                        updateHistoryStatus(historyId, doneMsg)
+                        _uiState.update {
+                            it.copy(
+                                downloadProgress = 100,
+                                downloadSpeedMbps = 0.0,
+                                statusMessage = doneMsg
+                            )
+                        }
                     }
-                    WorkInfo.State.FAILED -> _uiState.update {
-                        it.copy(
-                            downloadProgress = 0,
-                            downloadSpeedMbps = 0.0,
-                            statusMessage = "ဒေါင်းလုဒ် မအောင်မြင်ပါ — ပြန်စမ်းပေးပါ။"
-                        )
+                    WorkInfo.State.FAILED, WorkInfo.State.CANCELLED -> {
+                        val err = info.outputData.getString("error") ?: "ပြန်စမ်းပေးပါ။"
+                        val failMsg = "ဒေါင်းလုဒ် မအောင်မြင်ပါ: $err"
+                        updateHistoryStatus(historyId, failMsg)
+                        _uiState.update {
+                            it.copy(
+                                downloadProgress = 0,
+                                downloadSpeedMbps = 0.0,
+                                statusMessage = failMsg
+                            )
+                        }
                     }
                     else -> Unit
                 }

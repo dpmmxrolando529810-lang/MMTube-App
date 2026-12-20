@@ -25,9 +25,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -37,7 +34,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mmtube.app.data.DownloadHistoryItem
-import com.mmtube.app.data.HardwareProfile
 import java.util.Locale
 
 @Composable
@@ -78,14 +74,6 @@ fun MMTubeScreen(
                     modifier = Modifier.weight(0.9f),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    item(key = "hardware") { HardwareCard(hw = state.hardware, hz = state.refreshRateHz) }
-                    item(key = "settings") {
-                        ApiSettingsCard(
-                            primary = state.apiEndpoint,
-                            backup = state.backupEndpoint,
-                            onSave = viewModel::onApiSettingsSave
-                        )
-                    }
                     if (state.history.isNotEmpty()) {
                         item(key = "hist_hdr") {
                             Text("Recent Downloads", style = MaterialTheme.typography.titleMedium, color = Color.White)
@@ -108,14 +96,6 @@ fun MMTubeScreen(
                         onUrlChange = viewModel::onUrlChange,
                         onCheckLink = { viewModel.checkLink(it) },
                         onDownload = viewModel::startDownload
-                    )
-                }
-                item(key = "hardware") { HardwareCard(hw = state.hardware, hz = state.refreshRateHz) }
-                item(key = "settings") {
-                    ApiSettingsCard(
-                        primary = state.apiEndpoint,
-                        backup = state.backupEndpoint,
-                        onSave = viewModel::onApiSettingsSave
                     )
                 }
                 if (state.history.isNotEmpty()) {
@@ -147,26 +127,19 @@ private fun ControlCard(
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
-                    Text("MMTube Max v2.1", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = Color.White)
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("MMTube Max", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = Color.White)
                     Text("YouTube • Facebook • TikTok (No WM)", style = MaterialTheme.typography.bodySmall, color = Color(0xFF94A3B8))
                 }
-                Column(horizontalAlignment = Alignment.End) {
-                    Text(
-                        text = if (state.apiOnline) "● Online (H3/QUIC)" else "● Connecting",
-                        color = if (state.apiOnline) Color(0xFF4ADE80) else Color(0xFFFACC15),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = "${state.refreshRateHz}Hz • Cronet Engine",
-                        color = Color(0xFF38BDF8),
-                        style = MaterialTheme.typography.labelSmall
-                    )
-                }
+                Text(
+                    text = if (state.apiOnline) "● Online" else "● Connecting",
+                    color = if (state.apiOnline) Color(0xFF4ADE80) else Color(0xFFFACC15),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
             }
 
             Row(
@@ -201,7 +174,7 @@ private fun ControlCard(
 
             if (state.linkChecked) {
                 Text(
-                    text = "${state.platform} • Auto Codec: ${state.hardware.autoCodec}",
+                    text = "${state.platform} • Max Quality Ready",
                     style = MaterialTheme.typography.labelLarge,
                     color = Color(0xFF38BDF8),
                     fontWeight = FontWeight.Bold
@@ -240,9 +213,21 @@ private fun ControlCard(
                     ""
                 }
                 Text(
-                    text = "Downloading: ${state.downloadProgress}%$speedText (H3 QUIC • 16-Chunk)",
+                    text = "Downloading: ${state.downloadProgress}%$speedText",
                     style = MaterialTheme.typography.labelSmall,
                     color = Color(0xFF38BDF8)
+                )
+            } else if (state.downloadProgress == 100) {
+                LinearProgressIndicator(
+                    progress = { 1f },
+                    color = Color(0xFF4ADE80),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text(
+                    text = "100% Completed ✓",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color(0xFF4ADE80),
+                    fontWeight = FontWeight.Bold
                 )
             }
 
@@ -252,77 +237,6 @@ private fun ControlCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = Color(0xFF34D399)
                 )
-            }
-        }
-    }
-}
-
-@Composable
-private fun HardwareCard(hw: HardwareProfile, hz: Int) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF131C31)),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                text = "MMTube Hardware Auto-Check",
-                style = MaterialTheme.typography.titleMedium,
-                color = Color(0xFF38BDF8),
-                fontWeight = FontWeight.Bold
-            )
-            HwRow("Network", "Cronet HTTP/3 QUIC + 0-RTT", Color(0xFF4ADE80))
-            HwRow("Display", "${hw.screenRes} @ ${hz}Hz", Color(0xFF4ADE80))
-            HwRow("4K60 AV1", if (hw.av1Hw) "Hardware ✓" else "Software", if (hw.av1Hw) Color(0xFF4ADE80) else Color(0xFFFACC15))
-            HwRow("4K60 VP9", if (hw.vp9Hw) "Hardware ✓" else "Software", if (hw.vp9Hw) Color(0xFF4ADE80) else Color(0xFFFACC15))
-            HwRow("4K60 HEVC", if (hw.hevcHw) "Hardware ✓" else "Software", if (hw.hevcHw) Color(0xFF4ADE80) else Color(0xFFFACC15))
-            HwRow("HDR", if (hw.hdrSupported) "HDR ✓" else "SDR", Color(0xFFCBD5E1))
-            HwRow("Auto Codec", hw.autoCodec, Color(0xFF38BDF8))
-        }
-    }
-}
-
-@Composable
-private fun HwRow(label: String, value: String, valueColor: Color) {
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, color = Color(0xFF94A3B8), style = MaterialTheme.typography.bodyMedium)
-        Text(value, color = valueColor, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-    }
-}
-
-@Composable
-private fun ApiSettingsCard(
-    primary: String,
-    backup: String,
-    onSave: (String, String) -> Unit
-) {
-    var primaryText by remember(primary) { mutableStateOf(primary) }
-    var backupText by remember(backup) { mutableStateOf(backup) }
-
-    Card(
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF131C31)),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Backend API (Dual-Server Failover)", style = MaterialTheme.typography.titleSmall, color = Color.White)
-            OutlinedTextField(
-                value = primaryText,
-                onValueChange = { primaryText = it },
-                label = { Text("Primary HF MAX API URL") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = backupText,
-                onValueChange = { backupText = it },
-                label = { Text("Backup Failover API URL (Optional)") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedButton(
-                onClick = { onSave(primaryText, backupText) },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("Save Settings")
             }
         }
     }

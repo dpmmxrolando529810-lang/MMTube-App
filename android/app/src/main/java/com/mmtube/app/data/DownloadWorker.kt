@@ -31,9 +31,9 @@ import java.nio.channels.FileChannel
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
-// 2026 MAX-CEILING Worker:
-// 16-Chunk Parallel Range Download + Direct POSIX pwrite64 (FileChannel.write at offset)
-// + Zero-Merge IS_PENDING Direct-to-MediaStore Write + 256KB DirectByteBuffer + Live MB/s Telemetry
+// 2026 MAX-CEILING Worker v2.1.1:
+// Verified HTTP 206 Partial Content check + 16-Chunk Direct pwrite64 (Zero-Merge IS_PENDING MediaStore)
+// + 256KB DirectByteBuffer + Live MB/s Telemetry + Clean 100% Completion
 class DownloadWorker(
     appContext: Context,
     params: WorkerParameters
@@ -51,8 +51,8 @@ class DownloadWorker(
         }
         val notification = NotificationCompat.Builder(applicationContext, channelId)
             .setSmallIcon(android.R.drawable.stat_sys_download)
-            .setContentTitle("MMTube Max v2.0")
-            .setContentText("16-Chunk Zero-Merge Max-Speed Download...")
+            .setContentTitle("MMTube Max v2.1")
+            .setContentText("H3 QUIC 16-Chunk Download in progress...")
             .setOngoing(true)
             .build()
 
@@ -74,10 +74,10 @@ class DownloadWorker(
 
         return@withContext runCatching {
             setProgress(workDataOf("progress" to 2, "speed_mbps" to 0.0))
-            val (contentLength, supportsRanges) = probeFileMeta(client, downloadUrl)
+            val (contentLength, verified206) = probeRangeSupport(client, downloadUrl)
 
-            if (supportsRanges && contentLength >= 2L * 1024L * 1024L) {
-                // Path A (Fastest): Direct 16-Chunk pwrite64 straight into MediaStore IS_PENDING (1x disk write, ZERO merge, ZERO copy!)
+            if (verified206 && contentLength >= 2L * 1024L * 1024L) {
+                // Path A: Direct 16-Chunk pwrite64 straight into MediaStore IS_PENDING (1x write, 0ms merge)
                 val directSaved = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     runCatching {
                         downloadDirectToMediaStore(client, downloadUrl, contentLength, fileName, mimeType)
@@ -87,37 +87,47 @@ class DownloadWorker(
                 }
 
                 if (!directSaved) {
-                    // Path B (Fallback): posix_fallocate() single file + 16-Chunk pwrite64 + copy to Downloads
+                    // Path B: posix_fallocate() single file + 16-Chunk pwrite64 + copy to Downloads
                     NativeEngine.preallocateFileNative(preallocatedTemp.absolutePath, contentLength)
                     RandomAccessFile(preallocatedTemp, "rw").use { raf ->
                         raf.setLength(contentLength)
                         downloadParallelToChannel(client, downloadUrl, contentLength, raf.channel)
                     }
-                    setProgress(workDataOf("progress" to 96, "speed_mbps" to 0.0))
+                    setProgress(workDataOf("progress" to 98, "speed_mbps" to 0.0))
                     saveToDownloads(preallocatedTemp, fileName, mimeType)
                 }
             } else {
                 downloadSingleStream(client, downloadUrl, contentLength, preallocatedTemp)
-                setProgress(workDataOf("progress" to 96, "speed_mbps" to 0.0))
+                setProgress(workDataOf("progress" to 98, "speed_mbps" to 0.0))
                 saveToDownloads(preallocatedTemp, fileName, mimeType)
             }
 
             setProgress(workDataOf("progress" to 100, "speed_mbps" to 0.0))
             Result.success(workDataOf("file_name" to fileName))
         }.getOrElse {
-            Result.retry()
+            Result.failure(workDataOf("error" to (it.message ?: "Download failed")))
         }.also {
             tempDir.deleteRecursively()
         }
     }
 
-    private fun probeFileMeta(client: OkHttpClient, url: String): Pair<Long, Boolean> {
-        val headReq = Request.Builder().url(url).head().build()
+    // Verify true HTTP 206 Partial Content before launching 16 parallel chunks (prevents 16x full-file downloads)
+    private fun probeRangeSupport(client: OkHttpClient, url: String): Pair<Long, Boolean> {
+        val rangeProbe = Request.Builder()
+            .url(url)
+            .header("Range", "bytes=0-0")
+            .get()
+            .build()
         return runCatching {
-            client.newCall(headReq).execute().use { resp ->
-                val len = resp.header("Content-Length")?.toLongOrNull() ?: -1L
-                val acceptRanges = resp.header("Accept-Ranges")?.contains("bytes", ignoreCase = true) == true
-                Pair(len, acceptRanges)
+            client.newCall(rangeProbe).execute().use { resp ->
+                if (resp.code == 206) {
+                    val cr = resp.header("Content-Range") // e.g. "bytes 0-0/12345678"
+                    val total = cr?.substringAfter("/")?.toLongOrNull() ?: -1L
+                    Pair(total, total > 0L)
+                } else {
+                    val len = resp.header("Content-Length")?.toLongOrNull() ?: -1L
+                    Pair(len, false)
+                }
             }
         }.getOrDefault(Pair(-1L, false))
     }
@@ -172,6 +182,7 @@ class DownloadWorker(
             val start = idx * chunkSize
             if (start >= totalBytes) return@mapNotNull null
             val end = minOf(totalBytes - 1, start + chunkSize - 1)
+            val expectedChunkLen = end - start + 1
 
             async(Dispatchers.IO) {
                 val req = Request.Builder()
@@ -180,15 +191,17 @@ class DownloadWorker(
                     .build()
 
                 client.newCall(req).execute().use { resp ->
-                    if (!resp.isSuccessful) error("Chunk $idx HTTP ${resp.code}")
+                    if (resp.code != 206) error("Chunk $idx expected 206, got HTTP ${resp.code}")
                     val body = resp.body ?: error("Empty chunk $idx")
                     val rawBuf = ByteArray(256 * 1024)
                     val directBuf = ByteBuffer.allocateDirect(256 * 1024)
                     var writeOffset = start
+                    var chunkRead = 0L
 
                     body.byteStream().use { input ->
-                        while (true) {
-                            val read = input.read(rawBuf)
+                        while (chunkRead < expectedChunkLen) {
+                            val toRead = minOf(rawBuf.size.toLong(), expectedChunkLen - chunkRead).toInt()
+                            val read = input.read(rawBuf, 0, toRead)
                             if (read <= 0) break
                             directBuf.clear()
                             directBuf.put(rawBuf, 0, read)
@@ -197,9 +210,10 @@ class DownloadWorker(
                                 val written = channel.write(directBuf, writeOffset)
                                 writeOffset += written
                             }
+                            chunkRead += read
 
                             val done = downloadedTotal.addAndGet(read.toLong())
-                            val pct = ((done * 93L) / totalBytes).toInt().coerceIn(2, 95)
+                            val pct = ((done * 95L) / totalBytes).toInt().coerceIn(2, 97)
                             val prev = lastReportedPct.get()
                             if (pct >= prev + 2 && lastReportedPct.compareAndSet(prev, pct)) {
                                 val elapsedSec = ((SystemClock.elapsedRealtime() - startMs).coerceAtLeast(100L)) / 1000.0
@@ -236,7 +250,7 @@ class DownloadWorker(
                         out.write(buf, 0, read)
                         copied += read
                         if (total > 0) {
-                            val pct = ((copied * 93L) / total).toInt().coerceIn(2, 95)
+                            val pct = ((copied * 95L) / total).toInt().coerceIn(2, 97)
                             if (pct >= lastPct + 2) {
                                 lastPct = pct
                                 val elapsedSec = ((SystemClock.elapsedRealtime() - startMs).coerceAtLeast(100L)) / 1000.0
