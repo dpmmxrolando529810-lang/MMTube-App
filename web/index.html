@@ -1,3 +1,4 @@
+```html
 <!DOCTYPE html>
 <html lang="my">
 <head>
@@ -15,7 +16,18 @@
   <link rel="apple-touch-icon" href="./icon.svg">
   <link rel="stylesheet" href="./styles.css">
   <style>
-    .card { contain: layout style paint; content-visibility: auto; }
+    /* 120Hz/144Hz GPU-composited performance layer */
+    html { scroll-behavior: smooth; text-size-adjust: 100%; }
+    .card { contain: layout style paint; content-visibility: auto; contain-intrinsic-size: auto 180px; }
+    @media (horizontal-viewport-segments: 2) {
+      .app-shell {
+        grid-template-columns: env(viewport-segment-width 0 0) env(viewport-segment-width 1 0);
+        column-gap: calc(env(viewport-segment-left 1 0) - env(viewport-segment-right 0 0));
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; scroll-behavior: auto !important; }
+    }
     .btn, .mode-btn {
       touch-action: manipulation;
       will-change: transform;
@@ -44,7 +56,7 @@
       margin-right: 6px;
       vertical-align: middle;
     }
-    .badge .online { background: #4ade80; }
+    .api-dot.online { background: #4ade80; }
   </style>
 </head>
 <body>
@@ -121,3 +133,4 @@
   <script src="./app.js" defer></script>
 </body>
 </html>
+```
