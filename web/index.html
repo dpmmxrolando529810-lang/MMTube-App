@@ -1,133 +1,277 @@
-```html
 <!DOCTYPE html>
 <html lang="my">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0b1120">
+  <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="MMTube">
-  <title>MMTube Max — 100% Real Max Quality Downloader</title>
+  <title>MMTube Max</title>
   <link rel="preconnect" href="https://thukhant-mmtube-api.hf.space" crossorigin>
   <link rel="dns-prefetch" href="https://thukhant-mmtube-api.hf.space">
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" type="image/svg+xml" href="./icon.svg">
   <link rel="apple-touch-icon" href="./icon.svg">
-  <link rel="stylesheet" href="./styles.css">
   <style>
-    /* 120Hz/144Hz GPU-composited performance layer */
-    html { scroll-behavior: smooth; text-size-adjust: 100%; }
-    .card { contain: layout style paint; content-visibility: auto; contain-intrinsic-size: auto 180px; }
+    :root {
+      --bg: #0b1120;
+      --card: #131c31;
+      --card-2: #1c2842;
+      --border: rgba(148, 163, 184, 0.22);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #c4b5fd;
+      --accent-text: #1e1b4b;
+      --blue: #38bdf8;
+      --green: #4ade80;
+      --yellow: #facc15;
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html { scroll-behavior: smooth; text-size-adjust: 100%; overflow-x: hidden; }
+    body {
+      margin: 0;
+      padding: calc(16px + var(--safe-top)) 16px calc(28px + var(--safe-bottom));
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+      min-height: 100dvh;
+      overscroll-behavior-y: none;
+      overflow-x: hidden;
+    }
+    .shell {
+      width: 100%;
+      max-width: 1120px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 16px;
+    }
+    @media (min-width: 760px) {
+      .shell.has-history {
+        grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+        align-items: start;
+        gap: 24px;
+      }
+      .shell:not(.has-history) {
+        max-width: 560px;
+      }
+    }
     @media (horizontal-viewport-segments: 2) {
-      .app-shell {
+      .shell {
         grid-template-columns: env(viewport-segment-width 0 0) env(viewport-segment-width 1 0);
         column-gap: calc(env(viewport-segment-left 1 0) - env(viewport-segment-right 0 0));
       }
     }
-    @media (prefers-reduced-motion: reduce) {
-      *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; scroll-behavior: auto !important; }
-    }
-    .btn, .mode-btn {
-      touch-action: manipulation;
-      will-change: transform;
-      transition: transform 0.12s cubic-bezier(0.2, 0, 0, 1), opacity 0.12s ease;
-    }
-    .btn:active, .mode-btn:active { transform: scale(0.97); }
-    .hw-row {
+    .card {
+      width: 100%;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 18px;
       display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding: 8px 0;
-      border-bottom: 1px solid rgba(148, 163, 184, 0.14);
-      font-size: 0.92rem;
+      flex-direction: column;
+      gap: 14px;
+      contain: layout style paint;
+      content-visibility: auto;
+      contain-intrinsic-size: auto 180px;
     }
-    .hw-row:last-of-type { border-bottom: none; }
-    .hw-ok { color: #4ade80; font-weight: 600; }
-    .hw-warn { color: #facc15; font-weight: 600; }
-    .hw-muted { color: #cbd5e1; font-weight: 500; }
-    .hw-codec { color: #38bdf8; font-weight: 700; }
-    .api-dot {
-      display: inline-block;
+    .header-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .title-wrap { min-width: 0; }
+    .title-wrap h1 {
+      margin: 0;
+      font-size: 1.4rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: #fff;
+    }
+    .title-wrap p {
+      margin: 3px 0 0;
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--yellow);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .status-pill.online { color: var(--green); }
+    .dot {
       width: 8px;
       height: 8px;
       border-radius: 50%;
-      background: #facc15;
-      margin-right: 6px;
-      vertical-align: middle;
+      background: currentColor;
     }
-    .api-dot.online { background: #4ade80; }
+    .input-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+    }
+    .url-input {
+      flex: 1 1 auto;
+      min-width: 0;
+      width: 100%;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 13px 14px;
+      font-size: 0.95rem;
+      outline: none;
+    }
+    .url-input:focus { border-color: var(--accent); }
+    .btn {
+      border: none;
+      border-radius: 999px;
+      font-weight: 600;
+      font-size: 0.92rem;
+      cursor: pointer;
+      touch-action: manipulation;
+      will-change: transform;
+      transition: transform 0.12s cubic-bezier(0.2, 0, 0, 1), opacity 0.12s ease;
+      white-space: nowrap;
+    }
+    .btn:active { transform: scale(0.97); }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-outline {
+      background: transparent;
+      color: var(--accent);
+      border: 1px solid var(--border);
+      padding: 11px 16px;
+      flex-shrink: 0;
+    }
+    .btn-primary {
+      width: 100%;
+      background: var(--accent);
+      color: var(--accent-text);
+      padding: 13px 18px;
+      font-size: 0.96rem;
+    }
+    .btn-tonal {
+      flex: 1 1 0;
+      min-width: 0;
+      background: var(--card-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 12px 10px;
+      font-size: 0.9rem;
+    }
+    .choice-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .choice-label {
+      font-size: 0.86rem;
+      font-weight: 700;
+      color: var(--blue);
+    }
+    .choice-row {
+      display: flex;
+      gap: 10px;
+      width: 100%;
+    }
+    .status-msg {
+      font-size: 0.84rem;
+      color: #34d399;
+      line-height: 1.45;
+      word-break: break-word;
+    }
+    .status-msg.err { color: #f87171; }
+    .history-sec {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-width: 0;
+    }
+    .history-sec h2 {
+      margin: 0 2px;
+      font-size: 1rem;
+      font-weight: 600;
+      color: #fff;
+    }
+    .history-item {
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      cursor: pointer;
+      min-width: 0;
+    }
+    .history-url {
+      font-size: 0.88rem;
+      color: #fff;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .history-meta {
+      font-size: 0.76rem;
+      color: var(--muted);
+    }
+    .history-status {
+      font-size: 0.76rem;
+      color: #34d399;
+    }
+    .hidden { display: none !important; }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; scroll-behavior: auto !important; }
+    }
   </style>
 </head>
 <body>
-  <main class="app-shell">
-    <header class="topbar">
-      <div class="brand">
-        <img src="./icon.svg" alt="MMTube Logo" width="44" height="44" decoding="async">
-        <div>
-          <h1>MMTube Max</h1>
-          <span>YouTube • Facebook • TikTok (No WM)</span>
-        </div>
-      </div>
-      <div class="chip-row">
-        <span class="badge" id="platformBadge"><span class="api-dot" id="apiDot"></span>Ready</span>
-        <button class="btn btn-secondary hidden" id="installBtn" type="button">Install App</button>
-      </div>
-    </header>
-
+  <main class="shell" id="appShell">
     <section class="card">
-      <h2>1. Link ထည့်ပြီး စစ်ဆေးပါ</h2>
-      <div class="input-group">
-        <input id="urlInput" type="url" placeholder="YouTube / Facebook / TikTok Link ထည့်ပါ..." autocomplete="off" enterkeyhint="go">
-        <button class="btn btn-secondary" id="pasteBtn" type="button">Paste</button>
+      <div class="header-row">
+        <div class="title-wrap">
+          <h1>MMTube Max</h1>
+          <p>YouTube • Facebook • TikTok (No WM)</p>
+        </div>
+        <span class="status-pill" id="apiStatus">
+          <span class="dot"></span>
+          <span id="apiStatusText">Connecting</span>
+        </span>
       </div>
-      <button class="btn btn-primary" id="checkBtn" type="button">Check Link</button>
-      <div class="status-box" id="statusBox"></div>
 
-      <div id="choiceBox" class="hidden" style="display:flex; flex-direction:column; gap:12px; margin-top:6px;">
-        <div style="display:flex; align-items:center; justify-content:space-between;">
-          <strong id="detectedTitle" style="font-size:0.95rem; color:var(--accent);">Platform Detected</strong>
-          <small id="activeCodecBadge" style="color:var(--muted);">Auto Codec: ...</small>
-        </div>
-        <div class="mode-grid">
-          <button class="mode-btn active" id="pickVideoBtn" type="button">
-            <strong>🎬 Video (Max)</strong>
-            <small>100% Original Max Res + Zero Re-encode</small>
-          </button>
-          <button class="mode-btn active" id="pickMusicBtn" type="button">
-            <strong>🎵 Music (Max)</strong>
-            <small>100% Original Bitrate Audio (Lossless Extract)</small>
-          </button>
+      <div class="input-row">
+        <input id="urlInput" class="url-input" type="url" placeholder="YouTube / Facebook / TikTok Link" autocomplete="off" enterkeyhint="go">
+        <button id="pasteBtn" class="btn btn-outline" type="button">Paste</button>
+      </div>
+
+      <button id="checkBtn" class="btn btn-primary" type="button">Check Link</button>
+
+      <div id="choiceBox" class="choice-wrap hidden">
+        <div id="detectedTitle" class="choice-label">Ready • Max Quality</div>
+        <div class="choice-row">
+          <button id="pickVideoBtn" class="btn btn-tonal" type="button">Video (Max)</button>
+          <button id="pickMusicBtn" class="btn btn-tonal" type="button">Music (Max)</button>
         </div>
       </div>
+
+      <div id="statusMsg" class="status-msg hidden"></div>
     </section>
 
-    <aside style="display:flex; flex-direction:column; gap:18px;">
-      <section class="card">
-        <h2>📱 MMTube Hardware Auto-Check</h2>
-        <div class="hw-row"><span>4K60 AV1</span><span id="hwAv1" class="hw-muted">Checking...</span></div>
-        <div class="hw-row"><span>4K60 VP9</span><span id="hwVp9" class="hw-muted">Checking...</span></div>
-        <div class="hw-row"><span>4K60 HEVC</span><span id="hwHevc" class="hw-muted">Checking...</span></div>
-        <div class="hw-row"><span>HDR</span><span id="hwHdr" class="hw-muted">Checking...</span></div>
-        <div class="hw-row"><span>Screen</span><span id="hwScreen" class="hw-muted">Checking...</span></div>
-        <div class="hw-row"><span>Auto Codec</span><span id="hwCodec" class="hw-codec">...</span></div>
-        <button class="btn btn-primary" id="saveProfileBtn" type="button" style="margin-top:8px;">✅ Save Device Profile</button>
-      </section>
-
-      <section class="card">
-        <h2>Backend Settings (MMTube API)</h2>
-        <input id="apiUrlInput" type="url" placeholder="https://thukhant-mmtube-api.hf.space/api/download">
-        <input id="botUserInput" type="text" placeholder="Telegram Bot Username (optional)">
-        <button class="btn btn-secondary" id="saveSettingsBtn" type="button">Save Settings</button>
-      </section>
-
-      <section class="card">
-        <h2>Recent Downloads</h2>
-        <div class="history-list" id="historyList">
-          <small style="color:var(--muted);">No downloads yet.</small>
-        </div>
-      </section>
-    </aside>
+    <section class="history-sec hidden" id="historySec">
+      <h2>Recent Downloads</h2>
+      <div id="historyList" style="display:flex; flex-direction:column; gap:10px;"></div>
+    </section>
   </main>
 
   <script src="./app.js" defer></script>
