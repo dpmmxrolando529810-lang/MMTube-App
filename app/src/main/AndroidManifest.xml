@@ -31,13 +31,17 @@
             android:name=".updater.UpdateInstallReceiver"
             android:exported="false" />
 
-        <!-- Adaptive-First: No orientation lock, fully resizable for Tablet, Flip, Fold -->
+        <!-- Adaptive-First: No orientation lock, fully resizable for Phone, Tablet, Flip, Fold, Desktop -->
         <activity
             android:name=".MainActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation"
             android:exported="true"
             android:launchMode="singleTop"
             android:resizeableActivity="true">
+
+            <layout
+                android:minHeight="280dp"
+                android:minWidth="280dp" />
 
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

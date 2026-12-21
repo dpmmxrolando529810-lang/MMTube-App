@@ -102,11 +102,12 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
 
-    // Jetpack Compose + Material 3 Adaptive (Phone, Tablet, Flip, Fold)
+    // Jetpack Compose + Material 3 Adaptive + WindowManager 1.5.1 (Phone, Tablet, Flip, Fold, Desktop)
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material3:material3-window-size-class")
+    implementation("androidx.window:window:1.5.1")
 
     // Zero-Reflection JSON Serialization + Coroutines
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.0")

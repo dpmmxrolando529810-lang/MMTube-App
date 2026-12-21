@@ -12,8 +12,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
 import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.window.layout.FoldingFeature
+import androidx.window.layout.WindowInfoTracker
+import com.mmtube.app.ui.FoldPosture
 import com.mmtube.app.ui.MMTubeScreen
 import com.mmtube.app.ui.MMTubeViewModel
+import kotlinx.coroutines.flow.map
 import kotlin.math.roundToInt
 
 class MainActivity : ComponentActivity() {
@@ -30,10 +37,36 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val windowSizeClass = calculateWindowSizeClass(this)
+            val density = resources.displayMetrics.density.coerceAtLeast(1f)
+            val postureFlow = remember(this) {
+                WindowInfoTracker.getOrCreate(this)
+                    .windowLayoutInfo(this)
+                    .map { info ->
+                        val fold = info.displayFeatures.filterIsInstance<FoldingFeature>().firstOrNull()
+                        when {
+                            fold != null &&
+                                fold.state == FoldingFeature.State.HALF_OPENED &&
+                                fold.orientation == FoldingFeature.Orientation.HORIZONTAL -> {
+                                val hingeDp = (fold.bounds.height() / density).coerceAtLeast(16f)
+                                FoldPosture.Tabletop(hingeDp)
+                            }
+                            fold != null &&
+                                (fold.state == FoldingFeature.State.HALF_OPENED || fold.isSeparating) &&
+                                fold.orientation == FoldingFeature.Orientation.VERTICAL -> {
+                                val hingeDp = (fold.bounds.width() / density).coerceAtLeast(16f)
+                                FoldPosture.Book(hingeDp)
+                            }
+                            else -> FoldPosture.Normal
+                        }
+                    }
+            }
+            val posture by postureFlow.collectAsState(initial = FoldPosture.Normal)
+
             MaterialTheme(colorScheme = darkColorScheme()) {
                 MMTubeScreen(
                     viewModel = viewModel,
-                    widthSizeClass = windowSizeClass.widthSizeClass
+                    widthSizeClass = windowSizeClass.widthSizeClass,
+                    foldPosture = posture
                 )
             }
         }
