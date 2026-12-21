@@ -5,6 +5,8 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization")
 }
 
+val ciRunNumber = (project.findProperty("ciRunNumber") as String?)?.toIntOrNull() ?: 9
+
 android {
     namespace = "com.mmtube.app"
     compileSdk = 36
@@ -13,8 +15,9 @@ android {
         applicationId = "com.mmtube.app"
         minSdk = 24
         targetSdk = 36
-        versionCode = 212
-        versionName = "2.1.2"
+        versionCode = 200 + ciRunNumber
+        versionName = "2.2.$ciRunNumber"
+        buildConfigField("int", "CI_RUN_NUMBER", "$ciRunNumber")
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
@@ -25,6 +28,15 @@ android {
                 cppFlags += listOf("-std=c++20", "-O3", "-flto", "-fvisibility=hidden")
                 arguments += listOf("-DANDROID_STL=c++_static")
             }
+        }
+    }
+
+    signingConfigs {
+        create("release") {
+            storeFile = file("mmtube-release.jks")
+            storePassword = System.getenv("MMTUBE_STORE_PASS") ?: "mmtube2026max"
+            keyAlias = System.getenv("MMTUBE_KEY_ALIAS") ?: "mmtube"
+            keyPassword = System.getenv("MMTUBE_KEY_PASS") ?: "mmtube2026max"
         }
     }
 
@@ -62,7 +74,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("release")
         }
     }
 

@@ -61,6 +61,16 @@ fun MMTubeScreen(
                     modifier = Modifier.weight(1.1f),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
+                    if (state.updateStatus.isNotBlank()) {
+                        item(key = "update_banner") {
+                            AutoUpdateBanner(
+                                status = state.updateStatus,
+                                progress = state.updateProgress,
+                                needsPermission = state.needsInstallPermission,
+                                onAllowPermission = viewModel::openInstallPermissionSettings
+                            )
+                        }
+                    }
                     item(key = "controls") {
                         ControlCard(
                             state = state,
@@ -90,6 +100,16 @@ fun MMTubeScreen(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
+                if (state.updateStatus.isNotBlank()) {
+                    item(key = "update_banner") {
+                        AutoUpdateBanner(
+                            status = state.updateStatus,
+                            progress = state.updateProgress,
+                            needsPermission = state.needsInstallPermission,
+                            onAllowPermission = viewModel::openInstallPermissionSettings
+                        )
+                    }
+                }
                 item(key = "controls") {
                     ControlCard(
                         state = state,
@@ -105,6 +125,43 @@ fun MMTubeScreen(
                     items(state.history, key = { it.id }, contentType = { "history_item" }) { item ->
                         HistoryRow(item = item, onReuse = { viewModel.checkLink(it) })
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AutoUpdateBanner(
+    status: String,
+    progress: Int,
+    needsPermission: Boolean,
+    onAllowPermission: () -> Unit
+) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF172554)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = status,
+                style = MaterialTheme.typography.bodySmall,
+                color = Color(0xFF93C5FD),
+                fontWeight = FontWeight.SemiBold
+            )
+            if (progress in 1..99) {
+                LinearProgressIndicator(
+                    progress = { progress / 100f },
+                    color = Color(0xFF38BDF8),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            if (needsPermission) {
+                Button(
+                    onClick = onAllowPermission,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Allow Auto-Install Permission")
                 }
             }
         }

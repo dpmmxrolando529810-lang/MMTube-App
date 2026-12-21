@@ -16,6 +16,7 @@ import com.mmtube.app.data.DownloadWorker
 import com.mmtube.app.data.HardwareProbe
 import com.mmtube.app.data.HardwareProfile
 import com.mmtube.app.nativecore.NativeEngine
+import com.mmtube.app.updater.AutoUpdater
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -27,6 +28,7 @@ import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.File
 
 data class MMTubeUiState(
     val url: String = "",
@@ -41,6 +43,9 @@ data class MMTubeUiState(
     val isLoading: Boolean = false,
     val downloadProgress: Int = 0,
     val downloadSpeedMbps: Double = 0.0,
+    val updateStatus: String = "",
+    val updateProgress: Int = 0,
+    val needsInstallPermission: Boolean = false,
     val history: List<DownloadHistoryItem> = emptyList()
 ) {
     companion object {
@@ -55,6 +60,7 @@ class MMTubeViewModel(application: Application) : AndroidViewModel(application) 
     private val prefs = application.getSharedPreferences("mmtube_prefs", Application.MODE_PRIVATE)
     private val client = (application as MMTubeApp).httpClient
     private val workManager = WorkManager.getInstance(application)
+    private var pendingUpdateApk: File? = null
 
     private val _uiState = MutableStateFlow(
         MMTubeUiState(
@@ -67,10 +73,81 @@ class MMTubeViewModel(application: Application) : AndroidViewModel(application) 
 
     init {
         probeHardwareAndPrewarm()
+        checkAndAutoUpdate()
     }
 
     fun setRefreshRateHz(hz: Int) {
         _uiState.update { it.copy(refreshRateHz = hz) }
+    }
+
+    private fun checkAndAutoUpdate() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val update = AutoUpdater.checkForUpdate(client) ?: return@launch
+            _uiState.update {
+                it.copy(
+                    updateStatus = "Update အသစ် (${update.versionTag}) တွေ့ရှိပါပြီ — Auto Download ဆွဲနေပါသည်...",
+                    updateProgress = 1
+                )
+            }
+            val apkFile = AutoUpdater.downloadUpdateApk(
+                context = getApplication(),
+                client = client,
+                info = update
+            ) { pct ->
+                _uiState.update { it.copy(updateProgress = pct) }
+            }
+
+            if (apkFile == null || !apkFile.exists()) {
+                _uiState.update { it.copy(updateStatus = "", updateProgress = 0) }
+                return@launch
+            }
+
+            pendingUpdateApk = apkFile
+            val appCtx = getApplication<Application>()
+            if (AutoUpdater.canInstallPackages(appCtx)) {
+                _uiState.update {
+                    it.copy(
+                        updateStatus = "Auto-Installing ${update.versionTag}...",
+                        updateProgress = 100,
+                        needsInstallPermission = false
+                    )
+                }
+                val committed = AutoUpdater.commitPackageInstallerSession(appCtx, apkFile)
+                if (!committed) {
+                    _uiState.update { it.copy(updateStatus = "Auto-Install မအောင်မြင်ပါ — ပြန်ဖွင့်စမ်းပါ။") }
+                }
+            } else {
+                _uiState.update {
+                    it.copy(
+                        updateStatus = "Update (${update.versionTag}) ဒေါင်းပြီးပါပြီ — Auto-Install ခွင့်ပြုချက် ၁ ကြိမ်ဖွင့်ပေးပါ။",
+                        updateProgress = 100,
+                        needsInstallPermission = true
+                    )
+                }
+            }
+        }
+    }
+
+    fun openInstallPermissionSettings() {
+        AutoUpdater.openInstallPermissionSettings(getApplication())
+    }
+
+    fun retryPendingUpdateInstall() {
+        val apk = pendingUpdateApk ?: return
+        if (!apk.exists()) return
+        val appCtx = getApplication<Application>()
+        if (AutoUpdater.canInstallPackages(appCtx)) {
+            pendingUpdateApk = null
+            _uiState.update {
+                it.copy(
+                    updateStatus = "Auto-Installing Update...",
+                    needsInstallPermission = false
+                )
+            }
+            viewModelScope.launch(Dispatchers.IO) {
+                AutoUpdater.commitPackageInstallerSession(appCtx, apk)
+            }
+        }
     }
 
     private fun probeHardwareAndPrewarm() {
@@ -111,23 +188,7 @@ class MMTubeViewModel(application: Application) : AndroidViewModel(application) 
                 url = raw,
                 platform = if (valid) detected else "Web",
                 linkChecked = true,
-                statusMessage = "$detected Link တွေ့ရှိပါပြီ — Auto Codec (${it.hardware.autoCodec}) ဖြင့် Video သို့မဟုတ် Music ရွေးပါ။"
-            )
-        }
-    }
-
-    fun onApiSettingsSave(primary: String, backup: String) {
-        val cleanPrimary = primary.trim().ifBlank { MMTubeUiState.DEFAULT_PRIMARY_API }
-        val cleanBackup = backup.trim()
-        prefs.edit()
-            .putString("api_url", cleanPrimary)
-            .putString("backup_api_url", cleanBackup)
-            .apply()
-        _uiState.update {
-            it.copy(
-                apiEndpoint = cleanPrimary,
-                backupEndpoint = cleanBackup,
-                statusMessage = "API Settings သိမ်းပြီးပါပြီ။"
+                statusMessage = "$detected Link တွေ့ရှိပါပြီ — Video သို့မဟုတ် Music ရွေးပါ။"
             )
         }
     }
@@ -145,7 +206,7 @@ class MMTubeViewModel(application: Application) : AndroidViewModel(application) 
                 isLoading = true,
                 downloadProgress = 0,
                 downloadSpeedMbps = 0.0,
-                statusMessage = "${state.platform} ($modeLabel • ${state.hardware.autoCodec}) 100% Max Quality ပြင်ဆင်နေပါသည်..."
+                statusMessage = "${state.platform} ($modeLabel) 100% Max Quality ပြင်ဆင်နေပါသည်..."
             )
         }
 
@@ -199,8 +260,8 @@ class MMTubeViewModel(application: Application) : AndroidViewModel(application) 
                 val defaultExt = if (mode.contains("audio")) "m4a" else "mp4"
                 val fileName = parsedOk.filename ?: "mmtube_${System.currentTimeMillis()}.$defaultExt"
                 val sizeTag = parsedOk.size_mb?.let { " (${it} MB)" } ?: ""
-                val msg = "16-Chunk Zero-Merge ဒေါင်းလုဒ်စတင်ပါပြီ$sizeTag → Downloads/MMTube"
-                val historyId = recordHistory(cleanUrl, state.platform, "$modeLabel [${parsedOk.codec ?: state.hardware.autoCodec}]", msg)
+                val msg = "ဒေါင်းလုဒ်စတင်ပါပြီ$sizeTag → Downloads/MMTube"
+                val historyId = recordHistory(cleanUrl, state.platform, modeLabel, msg)
                 enqueueNativeDownload(parsedOk.download_url, fileName, historyId)
             } else {
                 _uiState.update { it.copy(isLoading = false, statusMessage = "Error: $lastError") }
