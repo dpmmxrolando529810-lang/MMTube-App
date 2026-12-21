@@ -34,9 +34,9 @@ jobs:
         with:
           gradle-version: '8.12'
 
-      - name: Build Release APKs (R8 Full Mode + C++20 NDK)
+      - name: Build Release APKs (R8 Full Mode + C++20 NDK + Auto-Update)
         working-directory: android
-        run: gradle assembleRelease --no-daemon --stacktrace
+        run: gradle assembleRelease -PciRunNumber=${{ github.run_number }} --no-daemon --stacktrace
 
       - name: Upload Android Release APKs
         uses: actions/upload-artifact@v4
@@ -48,9 +48,9 @@ jobs:
       - name: Publish to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.0.${{ github.run_number }}
-          name: MMTube Max v2.0.${{ github.run_number }}
+          tag_name: v2.2.${{ github.run_number }}
+          name: MMTube Max v2.2.${{ github.run_number }}
           body: |
-            MMTube Max Android Release APKs (Kotlin 2.1 + Jetpack Compose + C++20 NDK, 16 KB Page Size Ready)
-            - Recommended for modern phones: `app-arm64-v8a-release.apk`
+            MMTube Max v2.2.${{ github.run_number }} (Auto-Update + Cronet HTTP/3 QUIC + 120Hz Lock + 16 KB Page Size Ready)
+            - Recommended: `app-arm64-v8a-release.apk`
           files: android/app/build/outputs/apk/release/*.apk
