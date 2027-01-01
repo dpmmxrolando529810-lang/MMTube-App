@@ -1,5 +1,12 @@
 package com.mmtube.app.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -32,6 +39,7 @@ import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -59,6 +67,13 @@ fun MMTubeScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
+    // Remembered stable callbacks to prevent unnecessary recompositions at 120Hz
+    val onUrlChange = remember(viewModel) { { value: String -> viewModel.onUrlChange(value) } }
+    val onCheckLink = remember(viewModel) { { value: String? -> viewModel.checkLink(value) } }
+    val onReuseLink = remember(viewModel) { { value: String -> viewModel.checkLink(value) } }
+    val onDownload = remember(viewModel) { { mode: String, label: String -> viewModel.startDownload(mode, label) } }
+    val onAllowPermission = remember(viewModel) { { viewModel.openInstallPermissionSettings() } }
+
     Surface(
         modifier = Modifier
             .fillMaxSize()
@@ -66,7 +81,6 @@ fun MMTubeScreen(
         color = Color(0xFF0B1120)
     ) {
         when (foldPosture) {
-            // Android Flip & Fold Tabletop Mode: Top half = Status & Recent Downloads, Bottom half = Touch Controls (Zero Crease Overlap)
             is FoldPosture.Tabletop -> {
                 Column(
                     modifier = Modifier
@@ -85,19 +99,22 @@ fun MMTubeScreen(
                                     status = state.updateStatus,
                                     progress = state.updateProgress,
                                     needsPermission = state.needsInstallPermission,
-                                    onAllowPermission = viewModel::openInstallPermissionSettings
+                                    onAllowPermission = onAllowPermission
                                 )
                             }
                         }
                         item(key = "tabletop_status") {
-                            TabletopTopCard(state = state)
+                            TabletopTopCard(
+                                apiOnline = state.apiOnline,
+                                statusMessage = state.statusMessage
+                            )
                         }
                         if (state.history.isNotEmpty()) {
                             item(key = "hist_hdr") {
                                 Text("Recent Downloads", style = MaterialTheme.typography.titleSmall, color = Color.White)
                             }
                             items(state.history, key = { it.id }, contentType = { "history_item" }) { item ->
-                                HistoryRow(item = item, onReuse = { viewModel.checkLink(it) })
+                                HistoryRow(item = item, onReuse = onReuseLink)
                             }
                         }
                     }
@@ -114,16 +131,15 @@ fun MMTubeScreen(
                             ControlCard(
                                 state = state,
                                 compactMode = false,
-                                onUrlChange = viewModel::onUrlChange,
-                                onCheckLink = { viewModel.checkLink(it) },
-                                onDownload = viewModel::startDownload
+                                onUrlChange = onUrlChange,
+                                onCheckLink = onCheckLink,
+                                onDownload = onDownload
                             )
                         }
                     }
                 }
             }
 
-            // Android Fold Book Mode: Hinge-Aware Left/Right Dual-Pane (Zero Content Split Across Vertical Crease)
             is FoldPosture.Book -> {
                 Row(
                     modifier = Modifier
@@ -140,7 +156,7 @@ fun MMTubeScreen(
                                     status = state.updateStatus,
                                     progress = state.updateProgress,
                                     needsPermission = state.needsInstallPermission,
-                                    onAllowPermission = viewModel::openInstallPermissionSettings
+                                    onAllowPermission = onAllowPermission
                                 )
                             }
                         }
@@ -148,9 +164,9 @@ fun MMTubeScreen(
                             ControlCard(
                                 state = state,
                                 compactMode = false,
-                                onUrlChange = viewModel::onUrlChange,
-                                onCheckLink = { viewModel.checkLink(it) },
-                                onDownload = viewModel::startDownload
+                                onUrlChange = onUrlChange,
+                                onCheckLink = onCheckLink,
+                                onDownload = onDownload
                             )
                         }
                     }
@@ -159,13 +175,12 @@ fun MMTubeScreen(
 
                     HistoryPane(
                         history = state.history,
-                        onReuse = { viewModel.checkLink(it) },
+                        onReuse = onReuseLink,
                         modifier = Modifier.weight(1f)
                     )
                 }
             }
 
-            // Standard Adaptive: Tablet / Unfolded Fold / Desktop (Two-Pane, Max 1120dp) vs Phone / Flip Cover (Single-Column)
             FoldPosture.Normal -> {
                 val isWide = widthSizeClass != WindowWidthSizeClass.Compact
                 if (isWide) {
@@ -190,7 +205,7 @@ fun MMTubeScreen(
                                             status = state.updateStatus,
                                             progress = state.updateProgress,
                                             needsPermission = state.needsInstallPermission,
-                                            onAllowPermission = viewModel::openInstallPermissionSettings
+                                            onAllowPermission = onAllowPermission
                                         )
                                     }
                                 }
@@ -198,15 +213,15 @@ fun MMTubeScreen(
                                     ControlCard(
                                         state = state,
                                         compactMode = false,
-                                        onUrlChange = viewModel::onUrlChange,
-                                        onCheckLink = { viewModel.checkLink(it) },
-                                        onDownload = viewModel::startDownload
+                                        onUrlChange = onUrlChange,
+                                        onCheckLink = onCheckLink,
+                                        onDownload = onDownload
                                     )
                                 }
                             }
                             HistoryPane(
                                 history = state.history,
-                                onReuse = { viewModel.checkLink(it) },
+                                onReuse = onReuseLink,
                                 modifier = Modifier.weight(0.9f)
                             )
                         }
@@ -226,7 +241,7 @@ fun MMTubeScreen(
                                         status = state.updateStatus,
                                         progress = state.updateProgress,
                                         needsPermission = state.needsInstallPermission,
-                                        onAllowPermission = viewModel::openInstallPermissionSettings
+                                        onAllowPermission = onAllowPermission
                                     )
                                 }
                             }
@@ -234,9 +249,9 @@ fun MMTubeScreen(
                                 ControlCard(
                                     state = state,
                                     compactMode = isFlipCover,
-                                    onUrlChange = viewModel::onUrlChange,
-                                    onCheckLink = { viewModel.checkLink(it) },
-                                    onDownload = viewModel::startDownload
+                                    onUrlChange = onUrlChange,
+                                    onCheckLink = onCheckLink,
+                                    onDownload = onDownload
                                 )
                             }
                             if (state.history.isNotEmpty()) {
@@ -244,7 +259,7 @@ fun MMTubeScreen(
                                     Text("Recent Downloads", style = MaterialTheme.typography.titleMedium, color = Color.White)
                                 }
                                 items(state.history, key = { it.id }, contentType = { "history_item" }) { item ->
-                                    HistoryRow(item = item, onReuse = { viewModel.checkLink(it) })
+                                    HistoryRow(item = item, onReuse = onReuseLink)
                                 }
                             }
                         }
@@ -256,7 +271,7 @@ fun MMTubeScreen(
 }
 
 @Composable
-private fun TabletopTopCard(state: MMTubeUiState) {
+private fun TabletopTopCard(apiOnline: Boolean, statusMessage: String) {
     Card(
         colors = CardDefaults.cardColors(containerColor = Color(0xFF131C31)),
         modifier = Modifier.fillMaxWidth()
@@ -267,15 +282,15 @@ private fun TabletopTopCard(state: MMTubeUiState) {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("MMTube Max • Tabletop", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color.White)
+                Text("DownMal • Tabletop", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color.White)
                 Text(
-                    text = if (state.apiOnline) "● Online" else "● Connecting",
-                    color = if (state.apiOnline) Color(0xFF4ADE80) else Color(0xFFFACC15),
+                    text = if (apiOnline) "● Online" else "● Connecting",
+                    color = if (apiOnline) Color(0xFF4ADE80) else Color(0xFFFACC15),
                     style = MaterialTheme.typography.labelMedium
                 )
             }
-            if (state.statusMessage.isNotBlank()) {
-                Text(state.statusMessage, style = MaterialTheme.typography.bodySmall, color = Color(0xFF34D399))
+            if (statusMessage.isNotBlank()) {
+                Text(statusMessage, style = MaterialTheme.typography.bodySmall, color = Color(0xFF34D399))
             } else {
                 Text("Ready for YouTube • Facebook • TikTok (No WM)", style = MaterialTheme.typography.bodySmall, color = Color(0xFF94A3B8))
             }
@@ -325,6 +340,11 @@ private fun AutoUpdateBanner(
     needsPermission: Boolean,
     onAllowPermission: () -> Unit
 ) {
+    val smoothUpdateProgress by animateFloatAsState(
+        targetValue = (progress / 100f).coerceIn(0f, 1f),
+        animationSpec = tween(durationMillis = 180),
+        label = "update_progress"
+    )
     Card(
         colors = CardDefaults.cardColors(containerColor = Color(0xFF172554)),
         modifier = Modifier.fillMaxWidth()
@@ -338,7 +358,7 @@ private fun AutoUpdateBanner(
             )
             if (progress in 1..99) {
                 LinearProgressIndicator(
-                    progress = { progress / 100f },
+                    progress = { smoothUpdateProgress },
                     color = Color(0xFF38BDF8),
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -365,6 +385,8 @@ private fun ControlCard(
 ) {
     val clipboard = LocalClipboardManager.current
     val cardPad = if (compactMode) 10.dp else 16.dp
+    val keyboardOptions = remember { KeyboardOptions(imeAction = ImeAction.Go) }
+    val keyboardActions = remember(onCheckLink) { KeyboardActions(onGo = { onCheckLink(null) }) }
 
     Card(
         colors = CardDefaults.cardColors(containerColor = Color(0xFF131C31)),
@@ -378,7 +400,7 @@ private fun ControlCard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "MMTube Max",
+                        text = "DownMal (ဒေါင်းမယ်)",
                         style = if (compactMode) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold,
                         color = Color.White
@@ -405,8 +427,8 @@ private fun ControlCard(
                     onValueChange = onUrlChange,
                     label = { Text(if (compactMode) "Link" else "YouTube / Facebook / TikTok Link") },
                     singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-                    keyboardActions = KeyboardActions(onGo = { onCheckLink(null) }),
+                    keyboardOptions = keyboardOptions,
+                    keyboardActions = keyboardActions,
                     modifier = Modifier.weight(1f)
                 )
                 OutlinedButton(onClick = {
@@ -427,64 +449,45 @@ private fun ControlCard(
                 Text("Check Link")
             }
 
-            if (state.linkChecked) {
-                Text(
-                    text = "${state.platform} • Max Quality Ready",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = Color(0xFF38BDF8),
-                    fontWeight = FontWeight.Bold
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    FilledTonalButton(
-                        onClick = { onDownload("video_max", "Video") },
-                        enabled = !state.isLoading,
-                        modifier = Modifier.weight(1f)
+            AnimatedVisibility(
+                visible = state.linkChecked,
+                enter = fadeIn(tween(180)) + expandVertically(tween(200)),
+                exit = fadeOut(tween(140)) + shrinkVertically(tween(160))
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "${state.platform} • Max Quality Ready",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = Color(0xFF38BDF8),
+                        fontWeight = FontWeight.Bold
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text("Video (Max)")
-                    }
-                    FilledTonalButton(
-                        onClick = { onDownload("audio_max", "Music") },
-                        enabled = !state.isLoading,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text("Music (Max)")
+                        FilledTonalButton(
+                            onClick = { onDownload("video_max", "Video") },
+                            enabled = !state.isLoading,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Video (Max)")
+                        }
+                        FilledTonalButton(
+                            onClick = { onDownload("audio_max", "Music") },
+                            enabled = !state.isLoading,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Music (Max)")
+                        }
                     }
                 }
             }
 
-            if (state.isLoading) {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-            } else if (state.downloadProgress in 1..99) {
-                LinearProgressIndicator(
-                    progress = { state.downloadProgress / 100f },
-                    modifier = Modifier.fillMaxWidth()
-                )
-                val speedText = if (state.downloadSpeedMbps > 0.05) {
-                    String.format(Locale.US, " • %.1f MB/s", state.downloadSpeedMbps)
-                } else {
-                    ""
-                }
-                Text(
-                    text = "Downloading: ${state.downloadProgress}%$speedText",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color(0xFF38BDF8)
-                )
-            } else if (state.downloadProgress == 100) {
-                LinearProgressIndicator(
-                    progress = { 1f },
-                    color = Color(0xFF4ADE80),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Text(
-                    text = "100% Completed ✓",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color(0xFF4ADE80),
-                    fontWeight = FontWeight.Bold
-                )
-            }
+            DownloadProgressSection(
+                isLoading = state.isLoading,
+                downloadProgress = state.downloadProgress,
+                downloadSpeedMbps = state.downloadSpeedMbps
+            )
 
             if (state.statusMessage.isNotBlank()) {
                 Text(
@@ -498,9 +501,61 @@ private fun ControlCard(
 }
 
 @Composable
+private fun DownloadProgressSection(
+    isLoading: Boolean,
+    downloadProgress: Int,
+    downloadSpeedMbps: Double
+) {
+    val animatedProgress by animateFloatAsState(
+        targetValue = (downloadProgress / 100f).coerceIn(0f, 1f),
+        animationSpec = tween(durationMillis = 180),
+        label = "dl_progress"
+    )
+    val progressLabel = remember(downloadProgress, downloadSpeedMbps) {
+        val speedText = if (downloadSpeedMbps > 0.05) {
+            String.format(Locale.US, " • %.1f MB/s", downloadSpeedMbps)
+        } else {
+            ""
+        }
+        "Downloading: $downloadProgress%$speedText"
+    }
+
+    if (isLoading) {
+        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+    } else if (downloadProgress in 1..99) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            LinearProgressIndicator(
+                progress = { animatedProgress },
+                modifier = Modifier.fillMaxWidth()
+            )
+            Text(
+                text = progressLabel,
+                style = MaterialTheme.typography.labelSmall,
+                color = Color(0xFF38BDF8)
+            )
+        }
+    } else if (downloadProgress == 100) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            LinearProgressIndicator(
+                progress = { 1f },
+                color = Color(0xFF4ADE80),
+                modifier = Modifier.fillMaxWidth()
+            )
+            Text(
+                text = "100% Completed ✓",
+                style = MaterialTheme.typography.labelSmall,
+                color = Color(0xFF4ADE80),
+                fontWeight = FontWeight.Bold
+            )
+        }
+    }
+}
+
+@Composable
 private fun HistoryRow(item: DownloadHistoryItem, onReuse: (String) -> Unit) {
+    val onClick = remember(item.url, onReuse) { { onReuse(item.url) } }
     Card(
-        onClick = { onReuse(item.url) },
+        onClick = onClick,
         colors = CardDefaults.cardColors(containerColor = Color(0xFF1C2842)),
         modifier = Modifier.fillMaxWidth()
     ) {
