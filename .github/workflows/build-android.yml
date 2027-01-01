@@ -36,6 +36,12 @@ jobs:
         with:
           gradle-version: '8.12'
 
+      - name: Ensure Android SDK CMake & NDK
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          "$SDKMANAGER" "cmake;3.22.1" "ndk;27.0.12077973"
+
       - name: Decode Release Keystore from GitHub Secret
         env:
           DOWNMAL_KEYSTORE_B64: ${{ secrets.DOWNMAL_KEYSTORE_B64 }}
@@ -54,6 +60,9 @@ jobs:
           DOWNMAL_STORE_PASS: ${{ secrets.DOWNMAL_STORE_PASS }}
           DOWNMAL_KEY_ALIAS: ${{ secrets.DOWNMAL_KEY_ALIAS }}
           DOWNMAL_KEY_PASS: ${{ secrets.DOWNMAL_KEY_PASS }}
+          MMTUBE_STORE_PASS: ${{ secrets.MMTUBE_STORE_PASS }}
+          MMTUBE_KEY_ALIAS: ${{ secrets.MMTUBE_KEY_ALIAS }}
+          MMTUBE_KEY_PASS: ${{ secrets.MMTUBE_KEY_PASS }}
         run: gradle assembleRelease -PciRunNumber="${GITHUB_RUN_NUMBER}" --no-daemon
 
       - name: Upload APK Artifact
