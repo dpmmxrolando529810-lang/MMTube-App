@@ -5,6 +5,7 @@ on:
     branches: [ main ]
     paths:
       - 'app/**'
+      - '1798820182407.png'
       - 'build.gradle.kts'
       - 'settings.gradle.kts'
       - 'gradle.properties'
@@ -24,6 +25,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-tags: true
 
       - name: Set up JDK 21
         uses: actions/setup-java@v4
@@ -35,6 +38,71 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.12'
+
+      - name: Generate DownMal Android Launcher & Adaptive Icons
+        run: |
+          python3 -c "import PIL" 2>/dev/null || pip3 install --quiet pillow
+          python3 - << 'PY'
+          import os
+          from PIL import Image
+
+          src_path = "1798820182407.png"
+          if not os.path.exists(src_path):
+              raise SystemExit("Logo file 1798820182407.png not found in repo root")
+
+          res_dir = "app/src/main/res"
+          img = Image.open(src_path).convert("RGBA")
+
+          # Generate legacy & round mipmap icons for all screen densities
+          densities = {
+              "mipmap-mdpi": 48,
+              "mipmap-hdpi": 72,
+              "mipmap-xhdpi": 96,
+              "mipmap-xxhdpi": 144,
+              "mipmap-xxxhdpi": 192,
+          }
+          for folder, size in densities.items():
+              out_dir = os.path.join(res_dir, folder)
+              os.makedirs(out_dir, exist_ok=True)
+              resized = img.resize((size, size), Image.Resampling.LANCZOS)
+              resized.save(os.path.join(out_dir, "ic_launcher.png"), "PNG")
+              resized.save(os.path.join(out_dir, "ic_launcher_round.png"), "PNG")
+
+          # Generate Android 8-17+ Adaptive Icon foreground (clean inner crop centered in 432x432 safe zone)
+          w, h = img.size
+          trim = int(w * 0.05)
+          cropped = img.crop((trim, trim, w - trim, h - trim))
+          fg_canvas = Image.new("RGBA", (432, 432), (255, 255, 255, 0))
+          inner_size = 296
+          inner = cropped.resize((inner_size, inner_size), Image.Resampling.LANCZOS)
+          offset = (432 - inner_size) // 2
+          fg_canvas.paste(inner, (offset, offset), inner)
+          fg_dir = os.path.join(res_dir, "drawable-nodpi")
+          os.makedirs(fg_dir, exist_ok=True)
+          fg_canvas.save(os.path.join(fg_dir, "ic_launcher_foreground.png"), "PNG")
+
+          # White adaptive background color
+          values_dir = os.path.join(res_dir, "values")
+          os.makedirs(values_dir, exist_ok=True)
+          with open(os.path.join(values_dir, "ic_launcher_background.xml"), "w", encoding="utf-8") as f:
+              f.write('<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#FFFFFF</color>\n</resources>\n')
+
+          # Adaptive icon XML descriptors (API 26+)
+          anydpi_dir = os.path.join(res_dir, "mipmap-anydpi-v26")
+          os.makedirs(anydpi_dir, exist_ok=True)
+          adaptive_xml = (
+              '<?xml version="1.0" encoding="utf-8"?>\n'
+              '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n'
+              '    <background android:drawable="@color/ic_launcher_background" />\n'
+              '    <foreground android:drawable="@drawable/ic_launcher_foreground" />\n'
+              '</adaptive-icon>\n'
+          )
+          with open(os.path.join(anydpi_dir, "ic_launcher.xml"), "w", encoding="utf-8") as f:
+              f.write(adaptive_xml)
+          with open(os.path.join(anydpi_dir, "ic_launcher_round.xml"), "w", encoding="utf-8") as f:
+              f.write(adaptive_xml)
+          print("Generated all DownMal Android mipmap + adaptive icons cleanly.")
+          PY
 
       - name: Ensure Android SDK CMake & NDK
         run: |
@@ -51,9 +119,18 @@ jobs:
             echo "DOWNMAL_KEYSTORE_PATH=downmal-release.jks" >> "$GITHUB_ENV"
           fi
 
-      - name: Set Build Version
+      - name: Set Build Version (Auto V2.0 -> V2.1 -> V2.2)
         run: |
-          echo "RELEASE_TAG=v2.2.${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
+          LAST_MINOR=$(git tag -l 'V2.*' | sed 's/^V2\.//' | grep -E '^[0-9]+$' | sort -n | tail -n 1 || true)
+          if [ -z "$LAST_MINOR" ]; then
+            APP_MINOR=0
+          else
+            APP_MINOR=$((LAST_MINOR + 1))
+          fi
+          echo "APP_MINOR=${APP_MINOR}" >> "$GITHUB_ENV"
+          echo "VERSION_NAME=V2.${APP_MINOR}" >> "$GITHUB_ENV"
+          echo "RELEASE_TAG=V2.${APP_MINOR}" >> "$GITHUB_ENV"
+          echo "Building DownMal V2.${APP_MINOR} (versionCode=$((300 + APP_MINOR)))"
 
       - name: Build Release APK (Startup Profile + R8 Full Mode)
         env:
@@ -63,12 +140,12 @@ jobs:
           MMTUBE_STORE_PASS: ${{ secrets.MMTUBE_STORE_PASS }}
           MMTUBE_KEY_ALIAS: ${{ secrets.MMTUBE_KEY_ALIAS }}
           MMTUBE_KEY_PASS: ${{ secrets.MMTUBE_KEY_PASS }}
-        run: gradle assembleRelease -PciRunNumber="${GITHUB_RUN_NUMBER}" --no-daemon
+        run: gradle assembleRelease -PappMinor="${APP_MINOR}" -PappVersionName="${VERSION_NAME}" --no-daemon
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: DownMal-Android-MAX-${{ env.RELEASE_TAG }}
+          name: DownMal-Android-${{ env.RELEASE_TAG }}
           path: app/build/outputs/apk/release/*.apk
 
       - name: Publish GitHub Release
