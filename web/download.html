@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="my">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#F8FAFC" />
+  <title>DownMal (ဒေါင်းမယ်) — App Download &amp; Website</title>
+  <style>
+    :root {
+      --bg-top: #F8FAFE;
+      --bg-bot: #ECF2FC;
+      --card: rgba(255, 255, 255, 0.94);
+      --border: #E2E8F0;
+      --ink: #0F172A;
+      --muted: #64748B;
+      --sky: #0EA5E9;
+      --sky-dark: #0284C7;
+      --emerald: #10B981;
+      --rose: #FF2D55;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+    body {
+      min-height: 100dvh;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans Myanmar", sans-serif;
+      color: var(--ink);
+      background: linear-gradient(180deg, var(--bg-top) 0%, var(--bg-bot) 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px 16px;
+      position: relative;
+      overflow-x: hidden;
+    }
+
+    /* Ambient soft blobs matching V3 aesthetic */
+    .blob {
+      position: fixed;
+      border-radius: 50%;
+      filter: blur(70px);
+      z-index: 0;
+      pointer-events: none;
+      opacity: 0.45;
+    }
+    .blob-1 { width: 260px; height: 260px; background: #38BDF8; top: -70px; right: -80px; }
+    .blob-2 { width: 240px; height: 240px; background: #FF3B5C; bottom: -60px; left: -90px; opacity: 0.28; }
+    .blob-3 { width: 200px; height: 200px; background: #10B981; bottom: 18%; right: -70px; opacity: 0.22; }
+
+    .card {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      max-width: 420px;
+      background: var(--card);
+      border: 1.5px solid var(--border);
+      border-radius: 30px;
+      padding: 28px 22px 24px;
+      box-shadow: 0 22px 48px rgba(15, 23, 42, 0.08);
+      backdrop-filter: blur(14px);
+      text-align: center;
+    }
+
+    .logo-wrap {
+      width: 86px;
+      height: 86px;
+      margin: 0 auto 14px;
+      border-radius: 22px;
+      background: #FFFFFF;
+      border: 1.5px solid #E2E8F0;
+      box-shadow: 0 10px 24px rgba(14, 165, 233, 0.16);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+    .logo-wrap img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .badge-free {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: #DCFCE7;
+      color: #047857;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.4px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      margin-bottom: 10px;
+    }
+    .badge-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--emerald);
+    }
+
+    h1 {
+      font-size: 28px;
+      font-weight: 800;
+      letter-spacing: -0.3px;
+      line-height: 1.25;
+      margin-bottom: 4px;
+    }
+    .brand-en {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--sky);
+      margin-bottom: 12px;
+    }
+    .subtitle {
+      font-size: 14px;
+      color: var(--muted);
+      line-height: 1.55;
+      margin-bottom: 18px;
+    }
+
+    .platforms {
+      display: flex;
+      justify-content: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 22px;
+    }
+    .pill {
+      font-size: 12px;
+      font-weight: 700;
+      padding: 6px 12px;
+      border-radius: 999px;
+      color: #FFFFFF;
+    }
+    .pill-yt { background: #EF4444; }
+    .pill-fb { background: #2563EB; }
+    .pill-tt { background: #0F172A; }
+
+    .actions {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      width: 100%;
+      padding: 15px 18px;
+      border-radius: 18px;
+      text-decoration: none;
+      font-weight: 700;
+      font-size: 15px;
+      transition: transform 0.14s ease, box-shadow 0.14s ease;
+    }
+    .btn:active { transform: scale(0.98); }
+
+    .btn-primary {
+      background: #0F172A;
+      color: #FFFFFF;
+      border: 2px solid #38BDF8;
+      box-shadow: 0 10px 24px rgba(14, 165, 233, 0.24);
+    }
+    .btn-primary small {
+      display: block;
+      font-size: 11.5px;
+      font-weight: 500;
+      color: #BAE6FD;
+      margin-top: 2px;
+    }
+
+    .btn-secondary {
+      background: #FFFFFF;
+      color: var(--ink);
+      border: 1.5px solid #CBD5E1;
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.04);
+    }
+    .btn-secondary small {
+      display: block;
+      font-size: 11.5px;
+      font-weight: 500;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .btn-text {
+      text-align: left;
+      line-height: 1.25;
+    }
+
+    .lite-link {
+      display: inline-block;
+      margin-top: 12px;
+      font-size: 12.5px;
+      color: var(--sky-dark);
+      text-decoration: none;
+      font-weight: 600;
+    }
+    .lite-link:hover { text-decoration: underline; }
+
+    .divider {
+      height: 1px;
+      background: #E2E8F0;
+      margin: 18px 0 14px;
+    }
+
+    .note {
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.55;
+    }
+    .ver-tag {
+      display: inline-block;
+      margin-top: 8px;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: #94A3B8;
+    }
+  </style>
+</head>
+<body>
+  <div class="blob blob-1"></div>
+  <div class="blob blob-2"></div>
+  <div class="blob blob-3"></div>
+
+  <main class="card">
+    <div class="logo-wrap">
+      <img src="./icon.svg" alt="DownMal Logo" onerror="this.style.display='none'; this.parentElement.innerHTML='<svg width=&quot;44&quot; height=&quot;44&quot; viewBox=&quot;0 0 24 24&quot; fill=&quot;none&quot; stroke=&quot;#0EA5E9&quot; stroke-width=&quot;2.4&quot; stroke-linecap=&quot;round&quot; stroke-linejoin=&quot;round&quot;><path d=&quot;M12 3v12&quot;/><path d=&quot;m7 10 5 5 5-5&quot;/><path d=&quot;M5 20h14&quot;/></svg>';" />
+    </div>
+
+    <div class="badge-free">
+      <span class="badge-dot"></span>
+      100% FREE • NO ADS • 4K MAX
+    </div>
+
+    <h1>ဒေါင်းမယ်</h1>
+    <div class="brand-en">DownMal — All-in-One Downloader</div>
+
+    <p class="subtitle">
+      Watermark မပါဘဲ 4K အကြည်ဆုံး စက္ကန့်ပိုင်းအတွင်း ဆွဲယူနိုင်ပါတယ်။<br />
+      အောက်က ခလုတ်ကိုနှိပ်ပြီး App ဒေါင်းမလား၊ Website ကနေ တန်းသုံးမလား ရွေးချယ်နိုင်ပါတယ်။
+    </p>
+
+    <div class="platforms">
+      <span class="pill pill-yt">YouTube</span>
+      <span class="pill pill-fb">Facebook</span>
+      <span class="pill pill-tt">TikTok</span>
+    </div>
+
+    <div class="actions">
+      <!-- Click-to-Download Direct APK (Universal — works on all Android devices) -->
+      <a class="btn btn-primary" href="https://github.com/dpmmxrolando529810-lang/MMTube-App/releases/latest/download/app-universal-release.apk" download>
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#38BDF8" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 3v12" />
+          <path d="m7 10 5 5 5-5" />
+          <path d="M5 20h14" />
+        </svg>
+        <span class="btn-text">
+          Download Android App (.apk)
+          <small>Android ဖုန်းအားလုံးအတွက် တိုက်ရိုက်ဒေါင်းရန်</small>
+        </span>
+      </a>
+
+      <!-- Direct Website PWA Link -->
+      <a class="btn btn-secondary" href="https://dpmmxrolando529810-lang.github.io/MMTube-App/">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#0EA5E9" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="9" />
+          <path d="M3.6 9h16.8" />
+          <path d="M3.6 15h16.8" />
+          <path d="M11.5 3a15 15 0 0 0 0 18" />
+          <path d="M12.5 3a15 15 0 0 1 0 18" />
+        </svg>
+        <span class="btn-text">
+          Open Website (Web App)
+          <small>App မသွင်းဘဲ iPhone • Android • PC မှာ တန်းသုံးရန်</small>
+        </span>
+      </a>
+    </div>
+
+    <a class="lite-link" href="https://github.com/dpmmxrolando529810-lang/MMTube-App/releases/latest/download/app-arm64-v8a-release.apk" download>
+      ဖုန်းအသစ်များအတွက် ဖိုင်သေး ARM64 APK (~9 MB) ဒေါင်းရန် →
+    </a>
+
+    <div class="divider"></div>
+
+    <p class="note">
+      APK ဒေါင်းပြီးရင် ဖိုင်ကိုနှိပ်ပြီး <strong>Install</strong> လုပ်သုံးနိုင်ပါတယ်။<br />
+      iPhone အသုံးပြုသူများအတွက် <strong>Open Website</strong> ကိုနှိပ်ပြီး Safari မှာ တန်းသုံးနိုင်ပါတယ်။
+    </p>
+    <div class="ver-tag" id="verTag">Latest Official Release • DownMal</div>
+  </main>
+
+  <script>
+    fetch("https://api.github.com/repos/dpmmxrolando529810-lang/MMTube-App/releases/latest")
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (data) {
+        if (data && data.tag_name) {
+          document.getElementById("verTag").textContent = "Official Release " + data.tag_name + " • DownMal";
+        }
+      })
+      .catch(function () {});
+  </script>
+</body>
+</html>
