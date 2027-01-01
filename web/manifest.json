@@ -1,6 +1,6 @@
 {
-  "name": "MMTube Max Downloader",
-  "short_name": "MMTube",
+  "name": "DownMal (ဒေါင်းမယ်)",
+  "short_name": "DownMal",
   "description": "Real Maximum Quality Video & Audio Downloader for YouTube, Facebook, and TikTok.",
   "start_url": "./index.html",
   "display": "standalone",
