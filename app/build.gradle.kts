@@ -34,17 +34,18 @@ android {
     // Secure Release Signing: zero hardcoded passwords in public repo (reads from GitHub Secrets env vars)
     signingConfigs {
         create("release") {
-            val ksPath = System.getenv("DOWNMAL_KEYSTORE_PATH") ?: "downmal-release.jks"
+            val ksPath = System.getenv("DOWNMAL_KEYSTORE_PATH").takeIf { !it.isNullOrBlank() }
+                ?: "downmal-release.jks"
             val ksFile = file(ksPath).takeIf { it.exists() } ?: file("mmtube-release.jks")
             storeFile = ksFile
-            storePassword = System.getenv("DOWNMAL_STORE_PASS")
-                ?: System.getenv("MMTUBE_STORE_PASS")
+            storePassword = System.getenv("DOWNMAL_STORE_PASS").takeIf { !it.isNullOrBlank() }
+                ?: System.getenv("MMTUBE_STORE_PASS").takeIf { !it.isNullOrBlank() }
                 ?: ""
-            keyAlias = System.getenv("DOWNMAL_KEY_ALIAS")
-                ?: System.getenv("MMTUBE_KEY_ALIAS")
+            keyAlias = System.getenv("DOWNMAL_KEY_ALIAS").takeIf { !it.isNullOrBlank() }
+                ?: System.getenv("MMTUBE_KEY_ALIAS").takeIf { !it.isNullOrBlank() }
                 ?: ""
-            keyPassword = System.getenv("DOWNMAL_KEY_PASS")
-                ?: System.getenv("MMTUBE_KEY_PASS")
+            keyPassword = System.getenv("DOWNMAL_KEY_PASS").takeIf { !it.isNullOrBlank() }
+                ?: System.getenv("MMTUBE_KEY_PASS").takeIf { !it.isNullOrBlank() }
                 ?: ""
         }
     }
@@ -52,7 +53,7 @@ android {
     externalNativeBuild {
         cmake {
             path = file("src/main/cpp/CMakeLists.txt")
-            version = "3.31.1"
+            version = "3.22.1"
         }
     }
 
