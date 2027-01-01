@@ -3,6 +3,7 @@
 
   const API_URL = 'https://thukhant-mmtube-api.hf.space/api/download';
   const HEALTH_URL = 'https://thukhant-mmtube-api.hf.space/health';
+  const API_TIMEOUT_MS = 240000;
 
   const appShell = document.getElementById('appShell');
   const urlInput = document.getElementById('urlInput');
@@ -154,11 +155,22 @@
       if (!currentUrl) return;
     }
     setBusy(true);
-    showStatus(`${currentPlatform} (${modeLabel}) 100% Max Quality ပြင်ဆင်နေပါသည်...`);
+    let sec = 0;
+    const baseMsg = `${currentPlatform} (${modeLabel}) 100% Max Quality ပြင်ဆင်နေပါသည်`;
+    showStatus(`${baseMsg}...`);
+    const ticker = setInterval(() => {
+      sec += 1;
+      showStatus(`${baseMsg}... (${sec}s)`);
+    }, 1000);
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
+
     try {
       const res = await fetch(API_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
         body: JSON.stringify({
           url: currentUrl,
           mode,
@@ -184,8 +196,13 @@
         showStatus(`Error: ${data.message || 'HTTP ' + res.status}`, true);
       }
     } catch (e) {
-      showStatus(`Error: ${e.message || 'API ချိတ်ဆက်မရပါ'}`, true);
+      const msg = e && e.name === 'AbortError'
+        ? 'အချိန်ကြာလွန်း၍ ပြန်စမ်းကြည့်ပေးပါ (Timeout)'
+        : (e.message || 'API ချိတ်ဆက်မရပါ');
+      showStatus(`Error: ${msg}`, true);
     } finally {
+      clearInterval(ticker);
+      clearTimeout(timer);
       setBusy(false);
     }
   }
