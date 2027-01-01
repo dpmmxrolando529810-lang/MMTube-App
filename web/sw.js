@@ -1,5 +1,5 @@
-const CACHE_NAME = 'downmal-pwa-v5';
-const ASSETS = ['./', './index.html', './download.html', './styles.css', './app.js', './manifest.json', './icon.svg'];
+const CACHE_NAME = 'downmal-pwa-v6';
+const ASSETS = ['./', './index.html', './download.html', './app.js', './manifest.json', './icon.svg'];
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
@@ -17,7 +17,7 @@ self.addEventListener('activate', (event) => {
   })());
 });
 
-// v5: Network-First for HTML pages (never gets stuck on old cache), Stale-While-Revalidate for assets
+// v6: Network-First for HTML pages (always fresh), Stale-While-Revalidate for assets, dead styles.css removed
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
