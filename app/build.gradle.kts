@@ -5,7 +5,10 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization")
 }
 
-val ciRunNumber = (project.findProperty("ciRunNumber") as String?)?.toIntOrNull() ?: 9
+val appMinor = (project.findProperty("appMinor") as String?)?.toIntOrNull() ?: 0
+val appVersionName = (project.findProperty("appVersionName") as String?)
+    ?.takeIf { it.isNotBlank() }
+    ?: "V2.$appMinor"
 
 android {
     namespace = "com.mmtube.app"
@@ -15,9 +18,9 @@ android {
         applicationId = "com.mmtube.app"
         minSdk = 24
         targetSdk = 36
-        versionCode = 200 + ciRunNumber
-        versionName = "2.2.$ciRunNumber"
-        buildConfigField("int", "CI_RUN_NUMBER", "$ciRunNumber")
+        versionCode = 300 + appMinor
+        versionName = appVersionName
+        buildConfigField("int", "CI_RUN_NUMBER", "$appMinor")
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
