@@ -1,0 +1,16 @@
+DownMal Startup Profile (AGP 8.3+ / R8 DEX Layout Optimization)
+​Packs cold-start critical classes into primary classes.dex for 15%-30% faster cold launch
+​Landroidx/profileinstaller/ProfileInstallerInitializer;
+Lcom/mmtube/app/MMTubeApp;
+Lcom/mmtube/app/MainActivity;
+Lcom/mmtube/app/ui/MMTubeScreenKt;
+Lcom/mmtube/app/ui/MMTubeViewModel;
+Lcom/mmtube/app/ui/MMTubeUiState;
+Lcom/mmtube/app/ui/FoldPosture;
+Lcom/mmtube/app/data/HardwareProbe;
+Lcom/mmtube/app/data/ModelsKt;
+Lcom/mmtube/app/nativecore/NativeEngine;
+HSPLcom/mmtube/app/MMTubeApp;->onCreate()V
+HSPLcom/mmtube/app/MainActivity;->onCreate(Landroid/os/Bundle;)V
+HSPLcom/mmtube/app/ui/MMTubeScreenKt;->MMTubeScreen()
+HSPLcom/mmtube/app/ui/MMTubeViewModel;-><init>()
