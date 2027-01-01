@@ -1,10 +1,22 @@
-name: Build MMTube Android APK
+name: Build DownMal Android APK (Auto-Release)
 
 on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'app/**'
+      - 'build.gradle.kts'
+      - 'settings.gradle.kts'
+      - 'gradle.properties'
+      - '.github/workflows/build-android.yml'
   workflow_dispatch:
 
 permissions:
   contents: write
+
+concurrency:
+  group: android-release-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
@@ -24,41 +36,23 @@ jobs:
         with:
           gradle-version: '8.12'
 
-      - name: Auto-Unpack Android Source
-        run: |
-          ZIP_FILE=$(ls MMTube-Android-2026-MAX* 2>/dev/null | head -n 1)
-          if [ -n "$ZIP_FILE" ]; then
-            rm -rf android
-            mkdir -p android
-            unzip -o "$ZIP_FILE" -d android
-            if [ -d "android/android" ] && [ ! -f "android/settings.gradle.kts" ]; then
-              mv android/android/* android/
-              rmdir android/android
-            fi
-          fi
-          if [ ! -f "android/settings.gradle.kts" ]; then
-            echo "ERROR: android/settings.gradle.kts not found!"
-            exit 1
-          fi
-
       - name: Set Build Version
         run: |
           echo "RELEASE_TAG=v2.2.${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
 
-      - name: Build Release APK (v2.2 Auto-Update + Adaptive)
-        working-directory: android
+      - name: Build Release APK (Direct from live app/ source)
         run: gradle assembleRelease -PciRunNumber="${GITHUB_RUN_NUMBER}" --no-daemon
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: MMTube-Android-MAX-${{ env.RELEASE_TAG }}
-          path: android/app/build/outputs/apk/release/*.apk
+          name: DownMal-Android-MAX-${{ env.RELEASE_TAG }}
+          path: app/build/outputs/apk/release/*.apk
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.RELEASE_TAG }}
-          name: MMTube Max ${{ env.RELEASE_TAG }}
+          name: DownMal ${{ env.RELEASE_TAG }}
           generate_release_notes: true
-          files: android/app/build/outputs/apk/release/*.apk
+          files: app/build/outputs/apk/release/*.apk
