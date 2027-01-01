@@ -1,4 +1,4 @@
-name: Build DownMal Android APK (Auto-Release)
+name: Build DownMal Android APK (Secure Auto-Release)
 
 on:
   push:
@@ -36,11 +36,24 @@ jobs:
         with:
           gradle-version: '8.12'
 
+      - name: Decode Release Keystore from GitHub Secret
+        env:
+          DOWNMAL_KEYSTORE_B64: ${{ secrets.DOWNMAL_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$DOWNMAL_KEYSTORE_B64" ]; then
+            echo "$DOWNMAL_KEYSTORE_B64" | base64 -d > app/downmal-release.jks
+            echo "DOWNMAL_KEYSTORE_PATH=downmal-release.jks" >> "$GITHUB_ENV"
+          fi
+
       - name: Set Build Version
         run: |
           echo "RELEASE_TAG=v2.2.${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
 
-      - name: Build Release APK (Direct from live app/ source)
+      - name: Build Release APK (Startup Profile + R8 Full Mode)
+        env:
+          DOWNMAL_STORE_PASS: ${{ secrets.DOWNMAL_STORE_PASS }}
+          DOWNMAL_KEY_ALIAS: ${{ secrets.DOWNMAL_KEY_ALIAS }}
+          DOWNMAL_KEY_PASS: ${{ secrets.DOWNMAL_KEY_PASS }}
         run: gradle assembleRelease -PciRunNumber="${GITHUB_RUN_NUMBER}" --no-daemon
 
       - name: Upload APK Artifact
