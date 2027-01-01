@@ -31,12 +31,21 @@ android {
         }
     }
 
+    // Secure Release Signing: zero hardcoded passwords in public repo (reads from GitHub Secrets env vars)
     signingConfigs {
         create("release") {
-            storeFile = file("mmtube-release.jks")
-            storePassword = System.getenv("MMTUBE_STORE_PASS") ?: "mmtube2026max"
-            keyAlias = System.getenv("MMTUBE_KEY_ALIAS") ?: "mmtube"
-            keyPassword = System.getenv("MMTUBE_KEY_PASS") ?: "mmtube2026max"
+            val ksPath = System.getenv("DOWNMAL_KEYSTORE_PATH") ?: "downmal-release.jks"
+            val ksFile = file(ksPath).takeIf { it.exists() } ?: file("mmtube-release.jks")
+            storeFile = ksFile
+            storePassword = System.getenv("DOWNMAL_STORE_PASS")
+                ?: System.getenv("MMTUBE_STORE_PASS")
+                ?: ""
+            keyAlias = System.getenv("DOWNMAL_KEY_ALIAS")
+                ?: System.getenv("MMTUBE_KEY_ALIAS")
+                ?: ""
+            keyPassword = System.getenv("DOWNMAL_KEY_PASS")
+                ?: System.getenv("MMTUBE_KEY_PASS")
+                ?: ""
         }
     }
 
@@ -121,6 +130,6 @@ dependencies {
     // Doze-Aware Expedited Background Download
     implementation("androidx.work:work-runtime-ktx:2.10.0")
 
-    // ART AOT Baseline Profile Installer for Sideload APKs
+    // ART AOT Baseline & Startup Profile Installer for Sideload APKs
     implementation("androidx.profileinstaller:profileinstaller:1.4.1")
 }
