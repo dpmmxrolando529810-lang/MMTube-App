@@ -1,5 +1,5 @@
-const CACHE_NAME = 'mmtube-pwa-v4';
-const ASSETS = ['./', './index.html', './styles.css', './app.js', './manifest.json', './icon.svg'];
+const CACHE_NAME = 'downmal-pwa-v5';
+const ASSETS = ['./', './index.html', './download.html', './styles.css', './app.js', './manifest.json', './icon.svg'];
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
@@ -17,19 +17,35 @@ self.addEventListener('activate', (event) => {
   })());
 });
 
-// 2026 Zero-Stall Stale-While-Revalidate + Navigation Preload (~10ms instant local open)
+// v5: Network-First for HTML pages (never gets stuck on old cache), Stale-While-Revalidate for assets
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
+
+  const isHtml = event.request.mode === 'navigate' || url.pathname.endsWith('.html') || url.pathname.endsWith('/');
+
+  if (isHtml) {
+    event.respondWith((async () => {
+      const cache = await caches.open(CACHE_NAME);
+      try {
+        const preloaded = event.request.mode === 'navigate' ? await event.preloadResponse : null;
+        const fresh = preloaded || await fetch(event.request, { cache: 'no-cache' });
+        if (fresh && fresh.ok) cache.put(event.request, fresh.clone());
+        return fresh;
+      } catch {
+        return (await cache.match(event.request)) || (await cache.match('./index.html'));
+      }
+    })());
+    return;
+  }
 
   event.respondWith((async () => {
     const cache = await caches.open(CACHE_NAME);
     const cached = await cache.match(event.request);
     const networkPromise = (async () => {
       try {
-        const preloaded = event.request.mode === 'navigate' ? await event.preloadResponse : null;
-        const res = preloaded || await fetch(event.request);
+        const res = await fetch(event.request);
         if (res && res.ok) cache.put(event.request, res.clone());
         return res;
       } catch {
